@@ -187,10 +187,22 @@
     return state;
   }
 
+  // The sounds a step calls for, from a copy of the state before it and the state after it.
+  // main.js plays them; a hit drowns out a milestone reached on the same step.
+  const MILESTONE = 100; // points between milestone sounds
+  function cues(before, after) {
+    const out = [];
+    if (before.onGround && !after.onGround) out.push('jump');
+    if (after.shade !== before.shade) out.push('swap');
+    if (after.over && !before.over) out.push('hit');
+    else if (Math.floor(after.score / MILESTONE) > Math.floor(before.score / MILESTONE)) out.push('milestone');
+    return out;
+  }
+
   const api = {
     TICK, MARK_SPAN, START_SPEED, MAX_SPEED, HALF_W, RUNNER_H, SPAWN_AHEAD, MULTI_UNLOCK, PATTERNS,
-    VIEW_AHEAD, SPLASH, CLOSE_TIME, CLOSE_BONUS, HALF_H,
-    createGame, step, jump, random, speedAt, placePattern,
+    VIEW_AHEAD, SPLASH, CLOSE_TIME, CLOSE_BONUS, HALF_H, MILESTONE,
+    createGame, step, jump, random, speedAt, placePattern, cues,
   };
   if (typeof module !== 'undefined') module.exports = api;
   else window.VectorRunner = api;

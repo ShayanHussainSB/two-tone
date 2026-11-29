@@ -3,16 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vector Runner</title>
+<title>Two-Tone</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #2b2d42; }
+  html, body { margin: 0; height: 100%; background: #fff; }
   body { display: flex; align-items: center; justify-content: center; }
-  /* fit the 800x240 canvas inside the window, whichever side is tighter */
-  canvas { width: min(100vw, 800px, calc(100vh * 800 / 240)); height: auto; display: block; }
+  #stage { position: relative; }
+  /* fit the 800x240 canvas inside the window, whichever side is tighter; the frame marks where the paper ends */
+  canvas { width: min(100vw, 800px, calc(100vh * 800 / 240)); height: auto; display: block;
+           outline: 2px solid #000; }
+  #mute { position: absolute; top: 8px; left: 8px; font: bold 13px sans-serif; color: #000; background: #fff;
+          border: 2px solid #000; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+  #mute[aria-pressed="true"] { color: #fff; background: #000; }
 </style>
 </head>
 <body>
-<canvas id="game" width="800" height="240" aria-label="Vector Runner: Space or Up to jump, Down to swap shade"></canvas>
+<div id="stage">
+<canvas id="game" width="800" height="240" aria-label="Two-Tone: Space or Up to jump, Down to swap shade, M to mute"></canvas>
+<button id="mute" type="button" aria-pressed="false" title="Mute (M)">Sound on</button>
+</div>
 <script src="src/game.js"></script>
 <script src="src/main.js"></script>
 </body>
