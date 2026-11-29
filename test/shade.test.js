@@ -117,10 +117,10 @@ test('a swap just before a gate is a close call: bonus points, marked for the in
 function jumper(s) {
   const next = s.obstacles.filter((o) => o.x + o.w > s.x - G.HALF_W).sort((a, b) => a.x - b.x);
   const g = next.find((o) => o.kind !== 'rock');
-  const want = g && (g.kind === 'gate' ? g.shade : g.top);
+  const want = g && (g.kind === 'gate' ? !G.blinking(s, g) && G.shownShade(s, g) : g.top); // a flicker gate once settled
   const hop = next.find((o) => o.kind !== 'gate');
   return {
-    swap: !!g && want !== s.shade,
+    swap: !!want && want !== s.shade,
     jump: !!hop && s.onGround && hop.x - (s.x + G.HALF_W) <= s.speed * 0.1,
   };
 }

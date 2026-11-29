@@ -47,7 +47,7 @@ function patternsPlaced(mode, seed, seconds) {
   while (s.time < seconds) {
     step(s, TICK, {});
     const kinds = new Map();
-    for (const o of s.obstacles) kinds.set(o.group, (kinds.get(o.group) || []).concat(o.kind));
+    for (const o of s.obstacles) kinds.set(o.group, (kinds.get(o.group) || []).concat(o.flicker ? 'flicker' : o.kind));
     for (const k of kinds.values()) names.push(G.PATTERNS.find((p) => p.items.map((i) => i[0]).join() === k.join()).name);
     s.obstacles = []; // each pattern is read the tick it is placed, then cleared so nothing hits
   }

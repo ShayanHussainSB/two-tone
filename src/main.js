@@ -245,7 +245,7 @@
         ctx.fillRect(sx, top, o.w, bottom - top);
         if (shade === 'white') ctx.strokeRect(sx + 1.5, top + 1.5, o.w - 3, bottom - top - 3);
       };
-      if (o.kind === 'gate') fill(o.shade, 0, GROUND_Y);
+      if (o.kind === 'gate') fill(G.shownShade(state, o), 0, GROUND_Y); // a flicker gate blinks, then settles
       else {
         fill(o.top, 0, GROUND_Y - o.h);
         fill(o.bottom, GROUND_Y - o.h, GROUND_Y);

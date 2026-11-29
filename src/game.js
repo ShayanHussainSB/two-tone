@@ -27,10 +27,16 @@
   const ROCK = { w: 30, h: 30 }; // jump it, whatever your shade
   const GATE = { w: 24 };        // too tall to jump: pass only in its shade
   const HALF_H = 50;             // a half gate's split height: its bottom part is taller than the runner
+  // A flicker gate blinks black/white until the runner's front is FLICKER_SETTLE s of travel away,
+  // then shows its final shade: 0.25 s to react, 0.1 s of splash, and a margin. Each blink holds
+  // FLICKER_HOLD s (2.5 flashes/s), above the photosensitivity cap of 1/6 s (3 flashes/s, WCAG 2.3.1).
+  const FLICKER_SETTLE = 0.5;
+  const FLICKER_HOLD = 0.2;
 
   // Each item: [kind, at (seconds after the pattern starts, at the speed it spawns), shade].
-  // Shade 'a' is picked at random per spawn and 'b' is the other one. A half gate's shade is its top
-  // part's; its bottom part is the other shade.
+  // Shade 'a' is picked at random per spawn and 'b' is the other one; 'r' is a draw of its own. A half
+  // gate's shade is its top part's; its bottom part is the other shade. A flicker gate is a gate
+  // whose shade shows only FLICKER_SETTLE s out.
   const PATTERNS = [
     { name: 'rock', unlock: 0, items: [['rock', 0]] },
     { name: 'gate', unlock: 0, items: [['gate', 0, 'a']] },
@@ -46,6 +52,10 @@
     // Stay in 'a' and jump through the half gate's top, or swap down to its bottom and back.
     { name: 'gate, half, gate', unlock: 20, items: [['gate', 0, 'a'], ['half', 0.45, 'a'], ['gate', 0.9, 'a']] },
     { name: 'rock, half, gate', unlock: 25, items: [['rock', 0], ['half', 0.75, 'a'], ['gate', 1.15, 'a']] },
+    // A flicker gate's shade is known 0.25 s after it settles, leaving 0.15 s to press: so it comes
+    // last, alone or 0.45 s after a plain gate (that gate's swap is then 0.3 s or more before it).
+    { name: 'flicker gate', unlock: 20, items: [['flicker', 0, 'a']] },
+    { name: 'gate, flicker gate', unlock: 20, items: [['gate', 0, 'a'], ['flicker', 0.45, 'r']] },
   ];
   // A jump and a swap in a row: a rock, and gates of both shades (so at least one swap).
   for (const p of PATTERNS) {
@@ -90,9 +100,10 @@
       jumpQueued: false,
       swapQueued: false,
       acc: 0,           // unsimulated time carried to the next step
-      // { kind, x, w, h, group } plus shade (gate) or top and bottom (half gate); x is the left
-      // edge in world px. A gate or half gate gets touched on first contact, close and mult (its
-      // combo multiplier) on a close call, and passed once the runner is fully past it.
+      // { kind, x, w, h, group } plus shade (gate, and flicker: true on a flicker gate) or top and
+      // bottom (half gate); x is the left edge in world px. A gate or half gate gets touched on first
+      // contact, close and mult (its combo multiplier) on a close call, and passed once the runner is
+      // fully past it.
       obstacles: [],
       nextSpawnX: 1000, // world x where the next pattern starts
       groups: 0,        // patterns placed so far
@@ -117,9 +128,12 @@
     let last = x;
     for (const [kind, at, shade] of p.items) {
       last = x + at * state.speed;
-      const sh = shade === 'a' ? a : b;
+      const sh = shade === 'a' ? a : shade === 'b' ? b : random(state) < 0.5 ? 'black' : 'white';
       if (kind === 'rock') state.obstacles.push({ kind, x: last, w: ROCK.w, h: ROCK.h, group });
       else if (kind === 'gate') state.obstacles.push({ kind, shade: sh, x: last, w: GATE.w, h: Infinity, group });
+      else if (kind === 'flicker') {
+        state.obstacles.push({ kind: 'gate', shade: sh, flicker: true, x: last, w: GATE.w, h: Infinity, group });
+      }
       else state.obstacles.push({ kind, top: sh, bottom: sh === a ? b : a, x: last, w: GATE.w, h: HALF_H, group });
     }
     if (p.multi) state.multiSeen = true;
@@ -147,6 +161,25 @@
     if (o.kind === 'gate') return shade !== o.shade;
     // Half gate: the runner's body (y .. y + RUNNER_H) must be in the shade of each part it touches.
     return (y < o.h && shade !== o.bottom) || (y + RUNNER_H > o.h && shade !== o.top);
+  }
+
+  // Seconds of travel, at the current speed, before flicker gate o settles (0 or less: settled).
+  function blinkLeft(state, o) {
+    return (o.x - state.x - HALF_W) / state.speed - FLICKER_SETTLE;
+  }
+
+  // Whether o is a flicker gate not yet settled on its final shade.
+  function blinking(state, o) {
+    return !!o.flicker && blinkLeft(state, o) > 0;
+  }
+
+  // The shade to draw gate o in. Hits and close calls use only o.shade. The blink is the same for
+  // either final shade, so it gives no hint of it. It is counted back from the settle point, so the
+  // last hold is a whole FLICKER_HOLD and settling is never a short flash: a black gate changes then,
+  // and a white one just holds white longer.
+  function shownShade(state, o) {
+    if (!blinking(state, o)) return o.shade;
+    return Math.floor(blinkLeft(state, o) / FLICKER_HOLD) % 2 === 0 ? 'white' : 'black';
   }
 
   function hits(state, o) {
@@ -242,8 +275,8 @@
 
   const api = {
     TICK, MARK_SPAN, START_SPEED, MAX_SPEED, MODES, HALF_W, RUNNER_H, SPAWN_AHEAD, MULTI_UNLOCK, PATTERNS,
-    VIEW_AHEAD, SPLASH, CLOSE_TIME, CLOSE_BONUS, COMBO_MAX, HALF_H, MILESTONE,
-    createGame, step, jump, random, speedAt, placePattern, cues,
+    VIEW_AHEAD, SPLASH, CLOSE_TIME, CLOSE_BONUS, COMBO_MAX, HALF_H, MILESTONE, FLICKER_SETTLE, FLICKER_HOLD,
+    createGame, step, jump, random, speedAt, placePattern, cues, shownShade, blinking,
   };
   if (typeof module !== 'undefined') module.exports = api;
   else window.VectorRunner = api;

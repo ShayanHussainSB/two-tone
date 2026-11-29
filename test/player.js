@@ -1,6 +1,7 @@
 // A fair test player: it plays as a person could, not as the code could.
 // - Sees an obstacle REACT s after its front first comes within VIEW_AHEAD of the runner (when
-//   main.js draws it), and never reads one before that.
+//   main.js draws it), and never reads one before that. A flicker gate's position is known then
+//   too, but its shade only REACT s after it settles (G.blinking turns false).
 // - Presses at least GAP s apart (a test may pass a smaller gap), jump or swap, mid-air too.
 // - Plans: each tick, a depth-first search over a copy of the game holding only the obstacles it
 //   knows, for a press schedule that clears them all; it takes that schedule's first press and plans
@@ -48,13 +49,22 @@ function clears(c, end, since, budget, gap, depth, memo) {
 }
 
 // The press to make now (or null) for a schedule clearing `known`; undefined if there is none.
-function choose(s, known, since, gap) {
-  const root = { ...s, obstacles: known.map((o) => ({ ...o })), nextSpawnX: Infinity };
+// The gates in `unsure` (flicker gates whose shade it doesn't know yet) could be either shade, so the
+// press must start a clearing schedule for every shade they could turn out to be.
+function choose(s, known, unsure, since, gap) {
+  const roots = [];
+  for (let m = 0; m < 1 << unsure.length; m++) {
+    roots.push({ ...s, nextSpawnX: Infinity, obstacles: known.map((o) => {
+      const i = unsure.indexOf(o);
+      return i < 0 ? { ...o } : { ...o, shade: (m >> i) & 1 ? 'white' : 'black' };
+    }) });
+  }
   const end = Math.max(...known.map((o) => o.x + o.w));
-  const memo = new Set();
+  const memos = roots.map(() => new Set());
   for (let budget = 0; budget <= 2 * known.length; budget++) {
-    for (const p of presses(root, since, budget, gap)) {
-      if (clears(advance(root, p), end, p ? GRID : since + GRID, budget - (p ? 1 : 0), gap, 1, memo)) return p;
+    for (const p of presses(s, since, budget, gap)) {
+      if (roots.every((r, i) => clears(advance(r, p), end, p ? GRID : since + GRID, budget - (p ? 1 : 0),
+        gap, 1, memos[i]))) return p;
     }
   }
   return undefined;
@@ -66,7 +76,7 @@ function choose(s, known, since, gap) {
 function patterns(at, seen) {
   const groups = [...new Set(at.map((o) => o.group))].filter((g) => g !== undefined);
   const names = groups.map((g) => {
-    const kinds = [...seen].filter((o) => o.group === g).sort((a, b) => a.x - b.x).map((o) => o.kind).join();
+    const kinds = [...seen].filter((o) => o.group === g).sort((a, b) => a.x - b.x).map((o) => (o.flicker ? 'flicker' : o.kind)).join();
     const p = G.PATTERNS.find((q) => q.items.map((i) => i[0]).join() === kinds);
     return `"${p ? p.name : kinds}"`;
   });
@@ -78,16 +88,21 @@ function patterns(at, seen) {
 function play(s, seconds, { gap = GAP } = {}) {
   const gapTicks = Math.round(gap / TICK);
   const shown = new Map(); // obstacle -> time it was first drawn
+  const settled = new Map(); // flicker gate -> time it first showed its final shade
   let since = gapTicks;
   const end = s.time + seconds - TICK / 2;
   while (s.time < end) {
-    for (const o of s.obstacles) if (!shown.has(o) && o.x - s.x <= VIEW_AHEAD) shown.set(o, s.time);
-    const known = s.obstacles.filter((o) => shown.has(o) && s.time - shown.get(o) >= REACT - 1e-9 &&
-      o.x + o.w > s.x - HALF_W);
+    for (const o of s.obstacles) {
+      if (!shown.has(o) && o.x - s.x <= VIEW_AHEAD) shown.set(o, s.time);
+      if (o.flicker && !settled.has(o) && !G.blinking(s, o)) settled.set(o, s.time);
+    }
+    const seen = (m, o) => m.has(o) && s.time - m.get(o) >= REACT - 1e-9;
+    const known = s.obstacles.filter((o) => seen(shown, o) && o.x + o.w > s.x - HALF_W);
+    const unsure = known.filter((o) => o.flicker && !seen(settled, o));
     const where = () => patterns(known, new Set([...shown.keys(), ...s.obstacles]));
     let press = null;
     if (known.length) {
-      press = choose(s, known, since, gapTicks);
+      press = choose(s, known, unsure, since, gapTicks);
       if (press === undefined) return `no press schedule clears what it knows at ${s.time.toFixed(2)} s${where()}`;
     }
     step(s, TICK, press ? { [press]: true } : {});

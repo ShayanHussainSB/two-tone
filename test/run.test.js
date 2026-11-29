@@ -24,9 +24,10 @@ function bot(s, seeAhead = Infinity) {
     .sort((a, b) => a.x - b.x);
   const gate = ahead.find((o) => o.kind !== 'rock');
   const rock = ahead.find((o) => o.kind === 'rock');
-  const want = gate && (gate.kind === 'gate' ? gate.shade : gate.bottom);
+  // A flicker gate's shade is read only once it has settled; until then it doesn't swap for it.
+  const want = gate && (gate.kind === 'gate' ? !G.blinking(s, gate) && G.shownShade(s, gate) : gate.bottom);
   return {
-    swap: !!gate && want !== s.shade,
+    swap: !!want && want !== s.shade,
     jump: !!rock && s.onGround && rock.x - (s.x + G.HALF_W) <= s.speed * 0.1,
   };
 }
