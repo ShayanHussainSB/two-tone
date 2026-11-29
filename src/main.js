@@ -145,7 +145,8 @@
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 8);
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, 8);
+    else ctx.rect(x, y, w, h); // older Safari/Chrome/Firefox lack roundRect: square corners, same card
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = INK;
