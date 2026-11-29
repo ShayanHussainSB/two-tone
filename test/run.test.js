@@ -16,15 +16,28 @@ function runFor(s, seconds, play) {
   return s;
 }
 
-// A plain player: be the shade of the next gate not yet passed, and jump a rock 0.1 s before it.
-function bot(s) {
-  const ahead = s.obstacles.filter((o) => o.x + o.w > s.x - G.HALF_W).sort((a, b) => a.x - b.x);
-  const gate = ahead.find((o) => o.kind === 'gate');
+// A plain player: be the shade of the next gate not yet passed (a half gate's bottom shade, and run
+// through it), and jump a rock 0.1 s before it. It sees an obstacle once it is `seeAhead` px ahead.
+function bot(s, seeAhead = Infinity) {
+  const ahead = s.obstacles
+    .filter((o) => o.x + o.w > s.x - G.HALF_W && o.x - s.x <= seeAhead)
+    .sort((a, b) => a.x - b.x);
+  const gate = ahead.find((o) => o.kind !== 'rock');
   const rock = ahead.find((o) => o.kind === 'rock');
+  const want = gate && (gate.kind === 'gate' ? gate.shade : gate.bottom);
   return {
-    swap: !!gate && gate.shade !== s.shade,
+    swap: !!gate && want !== s.shade,
     jump: !!rock && s.onGround && rock.x - (s.x + G.HALF_W) <= s.speed * 0.1,
   };
+}
+
+// The track at top speed with nothing on it.
+function topSpeed(seed) {
+  const s = emptyTrack(seed);
+  s.time = 60;
+  step(s, TICK, {});
+  assert.strictEqual(s.speed, G.MAX_SPEED);
+  return s;
 }
 
 // The moves a placed pattern can't be passed without: a rock needs a jump, gates of both shades a swap.
@@ -125,19 +138,50 @@ test('jump-and-swap patterns unlock by 20 s, and every one of 100 seeds meets on
   }
 });
 
-test('every pattern is clearable at top speed', () => {
-  for (const p of G.PATTERNS) {
-    for (let seed = 1; seed <= 4; seed++) { // both shade orders
-      const s = emptyTrack(seed);
-      s.time = 60;
-      step(s, TICK, {});
-      assert.strictEqual(s.speed, G.MAX_SPEED);
-      G.placePattern(s, p, s.x + G.SPAWN_AHEAD);
-      const end = Math.max(...s.obstacles.map((o) => o.x + o.w));
-      runFor(s, 5, bot);
-      assert.strictEqual(s.over, false, `"${p.name}" (seed ${seed}) hit at top speed`);
-      assert.ok(s.x - G.HALF_W > end, `"${p.name}" was run past`);
+// Also from the start, where a pattern spaced at its spawn speed is reached a little faster, so its
+// gaps shrink (a gate pair's 0.4 s must still fit a swap and its splash).
+test('every pattern is clearable at top speed, and while the speed ramps', () => {
+  for (const from of [0, 20, 60]) {
+    for (const p of G.PATTERNS) {
+      for (let seed = 1; seed <= 4; seed++) { // both shade orders
+        const s = emptyTrack(seed);
+        s.time = from;
+        step(s, TICK, {});
+        G.placePattern(s, p, s.x + G.SPAWN_AHEAD);
+        const end = Math.max(...s.obstacles.map((o) => o.x + o.w));
+        runFor(s, 5, bot);
+        assert.strictEqual(s.over, false, `"${p.name}" (seed ${seed}) hit, placed at ${from} s`);
+        assert.ok(s.x - G.HALF_W > end, `"${p.name}" was run past`);
+      }
     }
+  }
+});
+
+// The owner's point 6. 0.5 s is a slow choice reaction; the player then still needs the swap's splash.
+test('at top speed every gate appears early enough to react to', () => {
+  const REACT = 0.5;
+  const seeAhead = G.VIEW_AHEAD - REACT * G.MAX_SPEED;
+  for (const p of G.PATTERNS) {
+    for (let seed = 1; seed <= 4; seed++) {
+      const s = topSpeed(seed);
+      G.placePattern(s, p, s.x + G.SPAWN_AHEAD);
+      runFor(s, 5, (st) => bot(st, seeAhead));
+      assert.strictEqual(s.over, false, `"${p.name}" (seed ${seed}): no time to react at top speed`);
+    }
+  }
+  // And the spawner never places anything already in view.
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = createGame(seed * 104729);
+    const seen = new Set();
+    while (s.time < 90 && !s.over) {
+      step(s, TICK, bot(s));
+      for (const o of s.obstacles) {
+        if (seen.has(o)) continue;
+        seen.add(o);
+        assert.ok(o.x - s.x > G.VIEW_AHEAD, `seed ${seed}: placed ${o.x - s.x} px ahead`);
+      }
+    }
+    assert.strictEqual(s.over, false);
   }
 });
 

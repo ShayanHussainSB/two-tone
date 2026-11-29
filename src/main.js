@@ -6,7 +6,7 @@
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
   const GROUND_Y = 200; // canvas y of the ground line
-  const RUNNER_X = 120; // the runner stays here on screen; the world scrolls
+  const RUNNER_X = canvas.width - G.VIEW_AHEAD; // the runner stays here on screen; the world scrolls
   const INK = '#2b2d42';
   const PAPER = '#f4f1ea';
   const HIGH_KEY = 'vector-runner.high';
@@ -67,10 +67,26 @@
       ctx.fill();
       ctx.stroke();
     } else {
-      // A gate reaches the top of the canvas: too tall to jump.
-      ctx.fillStyle = o.shade === 'black' ? INK : '#fff';
-      ctx.fillRect(sx, 0, o.w, GROUND_Y);
-      ctx.strokeRect(sx + 1, 1, o.w - 2, GROUND_Y - 1);
+      // A gate reaches the top of the canvas: too tall to jump. A half gate splits at o.h.
+      const fill = (shade, top, bottom) => {
+        ctx.fillStyle = shade === 'black' ? INK : '#fff';
+        ctx.fillRect(sx, top, o.w, bottom - top);
+        ctx.strokeRect(sx + 1, top + 1, o.w - 2, bottom - top - 1);
+      };
+      if (o.kind === 'gate') fill(o.shade, 0, GROUND_Y);
+      else {
+        fill(o.top, 0, GROUND_Y - o.h);
+        fill(o.bottom, GROUND_Y - o.h, GROUND_Y);
+      }
+      if (o.close) { // the close-call ink flick: a brush stroke off the gate's top, and the bonus
+        ctx.fillStyle = INK;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(sx + o.w, 40);
+        ctx.quadraticCurveTo(sx + o.w + 24, 30, sx + o.w + 30, 8);
+        ctx.stroke();
+        text(`+${G.CLOSE_BONUS}`, sx + o.w + 34, 28, 14, 'left');
+      }
     }
   }
 
@@ -110,6 +126,15 @@
     ctx.beginPath();
     ctx.arc(7, -28, 4, 0, Math.PI * 2);
     ctx.fill();
+    if (state.splash > 0) { // the swap's ink splash: no gate lets it through until it settles
+      ctx.fillStyle = INK;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + state.splash;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 24, -20 + Math.sin(a) * 26, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     ctx.restore();
 
     ctx.fillStyle = INK;
@@ -119,7 +144,8 @@
       text('Vector Runner', canvas.width / 2, 80, 32);
       text('Space or Up: jump    Down: swap shade', canvas.width / 2, 116, 16);
       text('Rocks need a jump. A gate lets through only its own shade.', canvas.width / 2, 140, 14);
-      text('Press Space to start', canvas.width / 2, 172, 18);
+      text('Half gate: run through in its bottom shade, jump through in its top one.', canvas.width / 2, 158, 14);
+      text('Press Space to start', canvas.width / 2, 186, 18);
     } else if (mode === 'over') {
       text('Game over', canvas.width / 2, 80, 32);
       text(`Score ${state.score}    High score ${high}`, canvas.width / 2, 116, 18);

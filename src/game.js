@@ -14,16 +14,24 @@
   const RUNNER_H = 34;
   const SPAWN_AHEAD = 900; // patterns are placed this far ahead of the runner, off screen
   const MULTI_UNLOCK = 15; // seconds; patterns needing a jump and a swap start here
+  const VIEW_AHEAD = 680;  // px of track in view ahead of the runner's centre (main.js draws this much)
+  const SPLASH = 0.1;      // seconds of ink splash after a swap: any gate is a wall meanwhile
+  const SPLASH_TICKS = Math.round(SPLASH / TICK);
+  const CLOSE_TIME = 0.25; // a swap at most this long before touching a gate of its shade is a close call
+  const CLOSE_BONUS = 10;  // points for a close call
 
   const ROCK = { w: 30, h: 30 }; // jump it, whatever your shade
   const GATE = { w: 24 };        // too tall to jump: pass only in its shade
+  const HALF_H = 50;             // a half gate's split height: its bottom part is taller than the runner
 
   // Each item: [kind, at (seconds after the pattern starts, at the speed it spawns), shade].
-  // Shade 'a' is picked at random per spawn and 'b' is the other one.
+  // Shade 'a' is picked at random per spawn and 'b' is the other one. A half gate's shade is its top
+  // part's; its bottom part is the other shade.
   const PATTERNS = [
     { name: 'rock', unlock: 0, items: [['rock', 0]] },
     { name: 'gate', unlock: 0, items: [['gate', 0, 'a']] },
     { name: 'two rocks', unlock: 8, items: [['rock', 0], ['rock', 0.75]] },
+    { name: 'half gate', unlock: 4, items: [['half', 0, 'a']] },
     { name: 'gate pair', unlock: 8, items: [['gate', 0, 'a'], ['gate', 0.4, 'b']] },
     { name: 'rock, gate, gate', unlock: MULTI_UNLOCK,
       items: [['rock', 0], ['gate', 0.45, 'a'], ['gate', 0.85, 'b']] },
@@ -31,6 +39,9 @@
       items: [['gate', 0, 'a'], ['rock', 0.4], ['gate', 0.8, 'b']] },
     { name: 'gauntlet', unlock: 30,
       items: [['rock', 0], ['gate', 0.45, 'a'], ['rock', 0.9], ['gate', 1.3, 'b'], ['gate', 1.7, 'a']] },
+    // Stay in 'a' and jump through the half gate's top, or swap down to its bottom and back.
+    { name: 'gate, half, gate', unlock: 20, items: [['gate', 0, 'a'], ['half', 0.45, 'a'], ['gate', 0.9, 'a']] },
+    { name: 'rock, half, gate', unlock: 25, items: [['rock', 0], ['half', 0.75, 'a'], ['gate', 1.15, 'a']] },
   ];
   // A jump and a swap in a row: a rock, and gates of both shades (so at least one swap).
   for (const p of PATTERNS) {
@@ -60,12 +71,17 @@
       speed: START_SPEED,
       onGround: true,
       shade: 'black',   // 'black' or 'white'
+      splash: 0,        // ticks of ink splash left from the last swap
+      swapAt: -Infinity, // time of the last swap
+      bonus: 0,         // close-call points, part of the score
       score: 0,
       over: false,      // set by a hit; the run stops
       jumpQueued: false,
       swapQueued: false,
       acc: 0,           // unsimulated time carried to the next step
-      obstacles: [],    // { kind, shade, x, w, h, group }, x is the left edge in world px
+      // { kind, x, w, h, group } plus shade (gate) or top and bottom (half gate); x is the left
+      // edge in world px. A gate or half gate gets touched on first contact, and close on a close call.
+      obstacles: [],
       nextSpawnX: 1000, // world x where the next pattern starts
       groups: 0,        // patterns placed so far
       multiSeen: false, // a jump-and-swap pattern has been placed
@@ -89,8 +105,10 @@
     let last = x;
     for (const [kind, at, shade] of p.items) {
       last = x + at * state.speed;
+      const sh = shade === 'a' ? a : b;
       if (kind === 'rock') state.obstacles.push({ kind, x: last, w: ROCK.w, h: ROCK.h, group });
-      else state.obstacles.push({ kind, shade: shade === 'a' ? a : b, x: last, w: GATE.w, h: Infinity, group });
+      else if (kind === 'gate') state.obstacles.push({ kind, shade: sh, x: last, w: GATE.w, h: Infinity, group });
+      else state.obstacles.push({ kind, top: sh, bottom: sh === a ? b : a, x: last, w: GATE.w, h: HALF_H, group });
     }
     if (p.multi) state.multiSeen = true;
     return last;
@@ -108,14 +126,26 @@
     state.nextSpawnX = last + (0.9 + 0.5 * random(state) + 0.8 * ease) * state.speed;
   }
 
+  function overlaps(state, o) {
+    return state.x + HALF_W > o.x && state.x - HALF_W < o.x + o.w;
+  }
+
   function hits(state, o) {
-    if (state.x + HALF_W <= o.x || state.x - HALF_W >= o.x + o.w) return false;
-    return o.kind === 'rock' ? state.y < o.h : state.shade !== o.shade;
+    if (!overlaps(state, o)) return false;
+    if (o.kind === 'rock') return state.y < o.h;
+    if (state.splash > 0) return true; // mid-swap, a gate of either shade is a wall
+    if (o.kind === 'gate') return state.shade !== o.shade;
+    // Half gate: the runner's body (y .. y + RUNNER_H) must be in the shade of each part it touches.
+    return (state.y < o.h && state.shade !== o.bottom) || (state.y + RUNNER_H > o.h && state.shade !== o.top);
   }
 
   function tick(state) {
     if (state.jumpQueued) jump(state);
-    if (state.swapQueued) state.shade = state.shade === 'black' ? 'white' : 'black'; // mid-air too
+    if (state.swapQueued) { // mid-air too
+      state.shade = state.shade === 'black' ? 'white' : 'black';
+      state.splash = SPLASH_TICKS;
+      state.swapAt = state.time;
+    }
     state.jumpQueued = state.swapQueued = false;
     state.time += TICK;
     state.speed = speedAt(state.time);
@@ -132,7 +162,16 @@
     spawn(state);
     state.obstacles = state.obstacles.filter((o) => o.x + o.w > state.x - 200);
     if (state.obstacles.some((o) => hits(state, o))) state.over = true;
-    state.score = Math.floor(state.x / SCORE_PX);
+    for (const o of state.obstacles) {
+      if (o.kind === 'rock' || o.touched || !overlaps(state, o)) continue;
+      o.touched = true;
+      if (!state.over && state.time - state.swapAt <= CLOSE_TIME) {
+        o.close = true;
+        state.bonus += CLOSE_BONUS;
+      }
+    }
+    if (state.splash > 0) state.splash--;
+    state.score = Math.floor(state.x / SCORE_PX) + state.bonus;
   }
 
   // Advances by dt seconds in fixed ticks. input.jump and input.swap ask for a move; each is kept
@@ -149,7 +188,8 @@
   }
 
   const api = {
-    TICK, MARK_SPAN, START_SPEED, MAX_SPEED, HALF_W, SPAWN_AHEAD, MULTI_UNLOCK, PATTERNS,
+    TICK, MARK_SPAN, START_SPEED, MAX_SPEED, HALF_W, RUNNER_H, SPAWN_AHEAD, MULTI_UNLOCK, PATTERNS,
+    VIEW_AHEAD, SPLASH, CLOSE_TIME, CLOSE_BONUS, HALF_H,
     createGame, step, jump, random, speedAt, placePattern,
   };
   if (typeof module !== 'undefined') module.exports = api;

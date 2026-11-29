@@ -7,7 +7,8 @@ this machine. There is no GitHub remote, and nothing is pushed anywhere.
 
 ## Play, serve, test
 
-- Play: open `index.html` from disk (double-click it, or drag it into a browser). Space jumps.
+- Play: open `index.html` from disk (double-click it, or drag it into a browser). Space or Up
+  jumps, Down swaps shade.
 - On a phone: copy the folder to the phone and open `index.html`, or serve it once from the laptop:
   run `python3 -m http.server` in this folder, then open the laptop's address on port 8000 from the
   phone's browser on the home network.
