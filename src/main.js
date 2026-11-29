@@ -250,7 +250,7 @@
         fill(o.top, 0, GROUND_Y - o.h);
         fill(o.bottom, GROUND_Y - o.h, GROUND_Y);
       }
-      if (o.close) { // the close-call ink flick: a brush stroke off the gate's top, and the bonus
+      if (o.close) { // the close-call ink flick: a brush stroke off the gate's top, the bonus and its multiplier
         ctx.lineWidth = 4;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -259,7 +259,7 @@
         ctx.stroke();
         ctx.lineCap = 'butt';
         ctx.fillStyle = INK;
-        text(`+${G.CLOSE_BONUS}`, sx + o.w + 34, 28, 14, 'left', 'bold');
+        text(`+${G.CLOSE_BONUS * o.mult} x${o.mult}`, sx + o.w + 34, 28, 14, 'left', 'bold');
       }
     }
   }

@@ -140,3 +140,145 @@ test('the half-gate patterns are clearable at top speed by jumping through, too'
     }
   }
 });
+
+// Close-call combos. A play that presses at each of the given times, seconds from now.
+function presses(s, swaps, jumps = []) {
+  const due = (ts) => ts.map((t) => s.time + t - TICK / 2);
+  const sw = due(swaps);
+  const ju = due(jumps);
+  const take = (q, st) => q.length > 0 && st.time >= q[0] && !!q.shift();
+  return (st) => ({ swap: take(sw, st), jump: take(ju, st) });
+}
+// Gates 0.6 s apart from 0.6 s out, in these shades; a black runner swaps 0.15 s before each one
+// that isn't its shade, so each of those is a close call.
+function chain(s, shades) {
+  const gates = shades.map((sh, i) => ahead(s, 0.6 * (i + 1), gate(sh)));
+  const swaps = [];
+  let shade = s.shade;
+  shades.forEach((sh, i) => {
+    if (sh !== shade) swaps.push(0.6 * (i + 1) - 0.15);
+    shade = sh;
+  });
+  return { gates, swaps };
+}
+
+test('close calls in a row pay 10, 20, 30, then 40 from the fourth on', () => {
+  const s = topSpeed();
+  const { gates, swaps } = chain(s, ['white', 'black', 'white', 'black', 'white']);
+  runFor(s, 3.5, presses(s, swaps));
+  assert.strictEqual(s.over, false);
+  assert.deepStrictEqual(gates.map((g) => g.mult * G.CLOSE_BONUS), [10, 20, 30, 40, 40]);
+  assert.ok(gates.every((g) => g.close));
+  assert.strictEqual(G.COMBO_MAX, 4);
+  assert.strictEqual(s.bonus, 140);
+  assert.strictEqual(s.combo, 5);
+});
+
+test('a hit ends the chain', () => {
+  const s = topSpeed();
+  const { swaps } = chain(s, ['white', 'black']);
+  ahead(s, 1.6, { kind: 'rock', h: 30, w: 30 }); // never jumped
+  runFor(s, 2.5, presses(s, swaps));
+  assert.strictEqual(s.over, true);
+  assert.strictEqual(s.combo, 0);
+  assert.strictEqual(s.bestCombo, 2);
+});
+
+test('a swap more than 0.25 s before the next gate ends the chain', () => {
+  const s = topSpeed();
+  const { gates, swaps } = chain(s, ['white', 'black', 'white', 'black']);
+  swaps[2] = 1.8 - 0.4; // the third gate's swap, 0.4 s out
+  runFor(s, 3, presses(s, swaps));
+  assert.strictEqual(s.over, false);
+  assert.ok(!gates[2].close, 'a swap 0.4 s out is no close call');
+  assert.deepStrictEqual(gates.map((g) => g.mult), [1, 2, undefined, 1], 'the chain starts again');
+  assert.strictEqual(s.bonus, 10 + 20 + 10);
+});
+
+test('a gate passed with no swap keeps the chain', () => {
+  const s = topSpeed();
+  const { gates, swaps } = chain(s, ['white', 'black', 'black', 'white']);
+  runFor(s, 3, presses(s, swaps));
+  assert.strictEqual(s.over, false);
+  assert.deepStrictEqual(gates.map((g) => g.mult), [1, 2, undefined, 3]);
+  assert.strictEqual(s.bonus, 10 + 20 + 30);
+});
+
+test("task 9's farm: swapping away and back before a gate of your shade pays 0 and keeps the chain", () => {
+  // The repro as filed: a black runner, a black gate, a swap 0.4 s out and back 0.2 s out.
+  const farm = topSpeed();
+  assert.strictEqual(farm.speed, G.MAX_SPEED);
+  const g = ahead(farm, 0.6, gate('black'));
+  runFor(farm, 1, presses(farm, [0.6 - 0.4, 0.6 - 0.2]));
+  assert.strictEqual(farm.over, false);
+  assert.strictEqual(farm.shade, 'black');
+  assert.ok(!g.close);
+  assert.strictEqual(farm.bonus, 0);
+
+  // The same inside a chain: two close calls, the farm, then a close call that pays x3.
+  const s = topSpeed();
+  const { gates, swaps } = chain(s, ['white', 'black', 'black', 'white']);
+  swaps.splice(2, 0, 1.8 - 0.4, 1.8 - 0.2);
+  runFor(s, 3, presses(s, swaps));
+  assert.strictEqual(s.over, false);
+  assert.deepStrictEqual(gates.map((g) => g.mult), [1, 2, undefined, 3]);
+  assert.strictEqual(s.bonus, 10 + 20 + 30);
+});
+
+test("a gate's touch ends the swap burst: no farm off the last close call, and quick real ones pay", () => {
+  // A close call on white gate A leaves the runner white; white gate B needs no swap, so swapping
+  // away and back before it, each within 0.25 s of the swap before, pays nothing.
+  const farm = topSpeed();
+  const fa = ahead(farm, 0.6, gate('white'));
+  const fb = ahead(farm, 0.95, gate('white'));
+  runFor(farm, 1.5, presses(farm, [0.483, 0.667, 0.8]));
+  assert.strictEqual(farm.over, false);
+  assert.deepStrictEqual([fa.mult, fb.mult], [1, undefined]);
+  assert.strictEqual(farm.bonus, 10);
+  assert.strictEqual(farm.combo, 1);
+
+  // White gate A, then black gate B 0.2 s later, a swap 0.12 s before each: both are close calls.
+  const s = topSpeed();
+  const a = ahead(s, 0.6, gate('white'));
+  const b = ahead(s, 0.8, gate('black'));
+  runFor(s, 1.5, presses(s, [0.48, 0.68]));
+  assert.strictEqual(s.over, false);
+  assert.deepStrictEqual([a.mult, b.mult], [1, 2]);
+  assert.strictEqual(s.bonus, 10 + 20);
+});
+
+test("a half gate's close call counts by the runner's height", () => {
+  // A black runner swaps to white and jumps through a half gate's white top: black would have hit
+  // the top, so it's a close call.
+  const up = topSpeed();
+  const h1 = ahead(up, 0.6, half('white', 'black'));
+  runFor(up, 1.5, presses(up, [0.6 - 0.15], [0.6 - 0.1]));
+  assert.strictEqual(up.over, false);
+  assert.strictEqual(h1.mult, 1);
+  assert.strictEqual(up.bonus, G.CLOSE_BONUS);
+
+  // On the ground, black already fits its black bottom: swapping away and back pays nothing.
+  const down = topSpeed();
+  const h2 = ahead(down, 0.6, half('white', 'black'));
+  runFor(down, 1.5, presses(down, [0.6 - 0.4, 0.6 - 0.2]));
+  assert.strictEqual(down.over, false);
+  assert.ok(!h2.close);
+  assert.strictEqual(down.bonus, 0);
+});
+
+test('bestCombo keeps the longest chain; gatesPassed counts gates fully passed, not rocks', () => {
+  const s = topSpeed();
+  const { gates, swaps } = chain(s, ['white', 'black', 'black', 'white', 'black']);
+  swaps[2] = 2.4 - 0.4; // the fourth gate's swap is early: the chain ends there
+  const half1 = ahead(s, 3.6, half('white', 'black')); // run under in black, no swap: keeps it
+  ahead(s, 4.2, { kind: 'rock', h: 30, w: 30 });
+  const play = presses(s, swaps, [4.2 - 0.1]);
+  while (!gates[0].touched) step(s, TICK, play(s));
+  assert.strictEqual(s.gatesPassed, 0, 'touched is not passed');
+  runFor(s, 5, play);
+  assert.strictEqual(s.over, false);
+  assert.deepStrictEqual([...gates, half1].map((g) => g.mult), [1, 2, undefined, undefined, 1, undefined]);
+  assert.strictEqual(s.bestCombo, 2);
+  assert.strictEqual(s.combo, 1);
+  assert.strictEqual(s.gatesPassed, 6);
+});

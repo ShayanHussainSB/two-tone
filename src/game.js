@@ -21,7 +21,8 @@
   const SPLASH = 0.1;      // seconds of ink splash after a swap: any gate is a wall meanwhile
   const SPLASH_TICKS = Math.round(SPLASH / TICK);
   const CLOSE_TIME = 0.25; // a swap at most this long before touching a gate of its shade is a close call
-  const CLOSE_BONUS = 10;  // points for a close call
+  const CLOSE_BONUS = 10;  // points for a close call, times its place in a combo
+  const COMBO_MAX = 4;     // the nth close call in a row pays CLOSE_BONUS x min(n, COMBO_MAX)
 
   const ROCK = { w: 30, h: 30 }; // jump it, whatever your shade
   const GATE = { w: 24 };        // too tall to jump: pass only in its shade
@@ -78,14 +79,20 @@
       shade: 'black',   // 'black' or 'white'
       splash: 0,        // ticks of ink splash left from the last swap
       swapAt: -Infinity, // time of the last swap
+      burstShade: 'black', // shade held before the latest burst (swaps each within CLOSE_TIME of the one before, none across a gate)
+      swapSinceGate: false, // a swap since the previous gate was touched
       bonus: 0,         // close-call points, part of the score
+      combo: 0,         // close calls in a row
+      bestCombo: 0,
+      gatesPassed: 0,   // gates and half gates the runner got fully past
       score: 0,
       over: false,      // set by a hit; the run stops
       jumpQueued: false,
       swapQueued: false,
       acc: 0,           // unsimulated time carried to the next step
       // { kind, x, w, h, group } plus shade (gate) or top and bottom (half gate); x is the left
-      // edge in world px. A gate or half gate gets touched on first contact, and close on a close call.
+      // edge in world px. A gate or half gate gets touched on first contact, close and mult (its
+      // combo multiplier) on a close call, and passed once the runner is fully past it.
       obstacles: [],
       nextSpawnX: 1000, // world x where the next pattern starts
       groups: 0,        // patterns placed so far
@@ -135,18 +142,41 @@
     return state.x + HALF_W > o.x && state.x - HALF_W < o.x + o.w;
   }
 
+  // Whether a runner in `shade` at height y is stopped by gate or half gate o, splash aside.
+  function blocks(o, shade, y) {
+    if (o.kind === 'gate') return shade !== o.shade;
+    // Half gate: the runner's body (y .. y + RUNNER_H) must be in the shade of each part it touches.
+    return (y < o.h && shade !== o.bottom) || (y + RUNNER_H > o.h && shade !== o.top);
+  }
+
   function hits(state, o) {
     if (!overlaps(state, o)) return false;
     if (o.kind === 'rock') return state.y < o.h;
     if (state.splash > 0) return true; // mid-swap, a gate of either shade is a wall
-    if (o.kind === 'gate') return state.shade !== o.shade;
-    // Half gate: the runner's body (y .. y + RUNNER_H) must be in the shade of each part it touches.
-    return (state.y < o.h && state.shade !== o.bottom) || (state.y + RUNNER_H > o.h && state.shade !== o.top);
+    return blocks(o, state.shade, state.y);
+  }
+
+  // A gate's first touch: a close call adds to the combo, a swap made too early ends it, and no
+  // swap, or a swap away and back (the old shade would have passed too), leaves it as it is.
+  function touchGate(state, o) {
+    const swapped = state.swapSinceGate;
+    state.swapSinceGate = false;
+    if (!swapped) return;
+    if (state.time - state.swapAt > CLOSE_TIME) { state.combo = 0; return; }
+    if (!blocks(o, state.burstShade, state.y)) return;
+    state.combo++;
+    state.bestCombo = Math.max(state.bestCombo, state.combo);
+    o.close = true;
+    o.mult = Math.min(state.combo, COMBO_MAX);
+    state.bonus += CLOSE_BONUS * o.mult;
   }
 
   function tick(state) {
     if (state.jumpQueued) jump(state);
     if (state.swapQueued) { // mid-air too
+      // A new burst: a swap more than CLOSE_TIME after the one before, or the first since a gate's touch.
+      if (state.time - state.swapAt > CLOSE_TIME || !state.swapSinceGate) state.burstShade = state.shade;
+      state.swapSinceGate = true;
       state.shade = state.shade === 'black' ? 'white' : 'black';
       state.splash = SPLASH_TICKS;
       state.swapAt = state.time;
@@ -166,13 +196,19 @@
     }
     spawn(state);
     state.obstacles = state.obstacles.filter((o) => o.x + o.w > state.x - 200);
-    if (state.obstacles.some((o) => hits(state, o))) state.over = true;
+    if (state.obstacles.some((o) => hits(state, o))) {
+      state.over = true;
+      state.combo = 0;
+    }
     for (const o of state.obstacles) {
-      if (o.kind === 'rock' || o.touched || !overlaps(state, o)) continue;
-      o.touched = true;
-      if (!state.over && state.time - state.swapAt <= CLOSE_TIME) {
-        o.close = true;
-        state.bonus += CLOSE_BONUS;
+      if (o.kind === 'rock' || state.over) continue;
+      if (!o.touched && overlaps(state, o)) {
+        o.touched = true;
+        touchGate(state, o);
+      }
+      if (!o.passed && state.x - HALF_W >= o.x + o.w) {
+        o.passed = true;
+        state.gatesPassed++;
       }
     }
     if (state.splash > 0) state.splash--;
@@ -206,7 +242,7 @@
 
   const api = {
     TICK, MARK_SPAN, START_SPEED, MAX_SPEED, MODES, HALF_W, RUNNER_H, SPAWN_AHEAD, MULTI_UNLOCK, PATTERNS,
-    VIEW_AHEAD, SPLASH, CLOSE_TIME, CLOSE_BONUS, HALF_H, MILESTONE,
+    VIEW_AHEAD, SPLASH, CLOSE_TIME, CLOSE_BONUS, COMBO_MAX, HALF_H, MILESTONE,
     createGame, step, jump, random, speedAt, placePattern, cues,
   };
   if (typeof module !== 'undefined') module.exports = api;
