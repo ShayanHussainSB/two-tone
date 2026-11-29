@@ -11,11 +11,23 @@ const root = path.join(__dirname, '..');
 const MAIN = fs.readFileSync(path.join(root, 'src/main.js'), 'utf8');
 const WIDTH = 400; // the phone's screen width in CSS px, portrait
 
-function page() {
+const HEIGHT = (WIDTH * 240) / 800; // the canvas's height on that screen
+
+// store: the page's localStorage as a plain object, or 'blocked' for storage that throws.
+function page(store = {}) {
   const listeners = {};
   const inputs = []; // the input each game step was given
-  const ctx = new Proxy({}, { get: () => () => {} }); // drawing does nothing here
-  const canvas = { width: 800, height: 240, getContext: () => ctx };
+  const modes = []; // the mode passed to each createGame
+  let texts = []; // { str, x, y, fill } for each fillText in the last frame drawn
+  // Drawing does nothing here but keep what it sets, and the text it writes.
+  const ctx = new Proxy({}, {
+    get: (t, k) => (k === 'fillText' ? (str, x, y) => texts.push({ str, x, y, fill: t.fillStyle })
+      : k in t ? t[k] : () => {}),
+  });
+  const canvas = {
+    width: 800, height: 240, getContext: () => ctx,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: WIDTH, height: HEIGHT }),
+  };
   const muteButton = {
     textContent: '', attrs: {}, on: {},
     setAttribute(k, v) { this.attrs[k] = v; },
@@ -24,9 +36,15 @@ function page() {
   let nextFrame = null;
   let now = 0;
   const win = {
-    VectorRunner: { ...G, step: (s, dt, input) => { inputs.push({ ...input }); G.step(s, dt, input); } },
+    VectorRunner: {
+      ...G,
+      step: (s, dt, input) => { inputs.push({ ...input }); G.step(s, dt, input); },
+      createGame: (seed, mode) => { modes.push(mode); return G.createGame(seed, mode); },
+    },
     document: { getElementById: (id) => (id === 'game' ? canvas : muteButton) },
-    localStorage: { getItem: () => null, setItem: () => {} },
+    localStorage: store === 'blocked'
+      ? { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } }
+      : { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
     performance: { now: () => now },
     requestAnimationFrame: (fn) => { nextFrame = fn; },
     matchMedia: () => ({ matches: true }),
@@ -36,15 +54,26 @@ function page() {
   win.window = win;
   vm.runInNewContext(MAIN, win);
   return {
-    listeners, inputs, muteButton,
-    frame() { now += 16; nextFrame(now); },
-    // A finger down at x on `target`; returns whether the page stopped the browser's default.
-    touch(x, target = canvas) {
+    listeners, inputs, muteButton, modes, store,
+    get texts() { return texts; },
+    frame(ms = 16) { texts = []; now += ms; nextFrame(now); },
+    // A finger down at (x, y) on `target`; returns whether the page stopped the browser's default.
+    touch(x, target = canvas, y = 10) {
       let prevented = false;
-      listeners.touchstart.fn({ target, changedTouches: [{ clientX: x }], preventDefault: () => { prevented = true; } });
+      listeners.touchstart.fn({ target, changedTouches: [{ clientX: x, clientY: y }], preventDefault: () => { prevented = true; } });
       listeners.touchend.fn({ target });
       return prevented;
     },
+    key(code) { listeners.keydown.fn({ code, repeat: false, preventDefault() {} }); },
+    // The last frame's text containing str, and a tap on it (canvas px to the screen's px).
+    textWith(str) { return texts.find((t) => t.str.includes(str)); },
+    tapText(str) {
+      const t = texts.find((u) => u.str === str);
+      assert.ok(t, `"${str}" is drawn`);
+      this.touch((t.x * WIDTH) / 800, canvas, ((t.y - 6) * HEIGHT) / 240);
+    },
+    // Runs frames until the run ends, with no moves; the last frame is drawn on the game-over card.
+    die() { for (let i = 0; i < 2000 && !texts.some((t) => t.str === 'Game over'); i++) this.frame(); },
   };
 }
 
@@ -96,4 +125,91 @@ test('the page turns off touch scrolling and zoom, and fits the canvas to the sc
   assert.match(html, /touch-action: none/);
   assert.match(html, /overflow: hidden/);
   assert.match(html, /width: min\(100vw, 800px, calc\(100vh \* 800 \/ 240\)\)/, 'the tighter side sets the size');
+});
+
+// The mode pick on the start and game-over cards (task 12 replaces it).
+const started = (p) => p.modes[p.modes.length - 1];
+const nameFill = (p, name) => p.texts.find((t) => t.str === name).fill;
+
+test('Left and Right pick a mode, the picked one marked; Space or Up starts it', () => {
+  const p = page();
+  p.frame();
+  assert.strictEqual(nameFill(p, 'Normal'), '#fff', 'Normal is picked at first: paper letters on ink');
+  assert.strictEqual(nameFill(p, 'Ink Rush'), '#000');
+  p.key('ArrowRight');
+  p.frame();
+  assert.strictEqual(nameFill(p, 'Ink Rush'), '#fff', 'Ink Rush marked');
+  assert.strictEqual(nameFill(p, 'Normal'), '#000');
+  p.key('ArrowRight'); // already the last
+  p.key('Space');
+  p.frame();
+  assert.strictEqual(started(p), 'rush');
+  assert.strictEqual(p.inputs.length, 1, 'running');
+  p.key('ArrowLeft'); // during a run it picks nothing
+  p.die();
+  p.frame(500); // past the restart delay
+  assert.strictEqual(nameFill(p, 'Ink Rush'), '#fff', 'the game-over card marks the mode just played');
+  p.key('ArrowLeft');
+  p.key('ArrowUp');
+  p.frame();
+  assert.strictEqual(started(p), 'normal');
+});
+
+test('on touch, a tap on a mode name starts that mode, and a tap anywhere else the picked one', () => {
+  const p = page();
+  p.frame();
+  p.tapText('Ink Rush');
+  p.frame();
+  assert.strictEqual(started(p), 'rush');
+  p.die();
+  p.frame(500);
+  p.touch(WIDTH - 10, undefined, HEIGHT - 5); // away from the names
+  p.frame();
+  assert.strictEqual(started(p), 'rush', 'the picked mode is the one last played');
+  p.die();
+  p.frame(500);
+  p.tapText('Normal');
+  p.frame();
+  assert.strictEqual(started(p), 'normal');
+});
+
+test('the last mode played is remembered, and each mode keeps its best under its own key', () => {
+  const store = { 'vector-runner.high': '120' }; // a best saved before Ink Rush
+  const p = page(store);
+  p.frame();
+  assert.match(p.textWith('HI').str, /^HI 00120 /, 'Normal reads its best from today\'s key');
+  assert.match(p.textWith(' best ').str, /^Normal best 120 /);
+  p.key('ArrowRight');
+  p.frame();
+  assert.match(p.textWith('HI').str, /^HI 00000 /, 'Ink Rush has no best yet');
+  assert.match(p.textWith(' best ').str, /^Ink Rush best 0 /);
+  p.key('Space');
+  assert.strictEqual(store['vector-runner.mode'], 'rush');
+  p.die();
+  const rushBest = Number(store['vector-runner.high.rush']);
+  assert.ok(rushBest > 0, 'Ink Rush saved its best under its key');
+  assert.strictEqual(store['vector-runner.high'], '120', 'Normal\'s best untouched');
+  assert.match(p.textWith(' best ').str, new RegExp(`Ink Rush best ${rushBest}$`));
+
+  const again = page(store); // the page opened again
+  again.frame();
+  assert.strictEqual(nameFill(again, 'Ink Rush'), '#fff', 'Ink Rush is picked');
+  assert.match(again.textWith('HI').str, new RegExp(`^HI ${String(rushBest).padStart(5, '0')} `));
+  again.key('ArrowLeft');
+  again.frame();
+  assert.match(again.textWith('HI').str, /^HI 00120 /);
+});
+
+test('with storage blocked, both modes still pick and play', () => {
+  for (const [key, mode] of [['ArrowLeft', 'normal'], ['ArrowRight', 'rush']]) {
+    const p = page('blocked');
+    p.frame();
+    p.key(key);
+    p.key('Space');
+    p.frame();
+    assert.strictEqual(started(p), mode);
+    assert.strictEqual(p.inputs.length, 1, `${mode} runs`);
+    p.die();
+    assert.ok(p.textWith('Game over'), `${mode} ends and shows its card`);
+  }
 });

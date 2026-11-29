@@ -14,6 +14,9 @@
   const RUNNER_H = 34;
   const SPAWN_AHEAD = 900; // patterns are placed this far ahead of the runner, off screen
   const MULTI_UNLOCK = 15; // seconds; patterns needing a jump and a swap start here
+  // 'normal' ramps from START_SPEED and unlocks patterns over time; 'rush' (Ink Rush) runs at
+  // MAX_SPEED from the first tick with every pattern open, spaced with top speed's breathing room.
+  const MODES = ['normal', 'rush'];
   const VIEW_AHEAD = 680;  // px of track in view ahead of the runner's centre (main.js draws this much)
   const SPLASH = 0.1;      // seconds of ink splash after a swap: any gate is a wall meanwhile
   const SPLASH_TICKS = Math.round(SPLASH / TICK);
@@ -61,14 +64,16 @@
     return Math.min(MAX_SPEED, START_SPEED + ((MAX_SPEED - START_SPEED) * time) / RAMP_TIME);
   }
 
-  function createGame(seed) {
+  function createGame(seed, mode) {
+    const rush = mode === 'rush';
     const state = {
+      mode: rush ? 'rush' : 'normal',
       rng: seed >>> 0,
       time: 0,          // seconds of simulated play
       x: 0,             // distance run, px (the runner's centre)
       y: 0,             // height above the ground, px
       vy: 0,            // vertical speed, px/s, up is positive
-      speed: START_SPEED,
+      speed: rush ? MAX_SPEED : START_SPEED,
       onGround: true,
       shade: 'black',   // 'black' or 'white'
       splash: 0,        // ticks of ink splash left from the last swap
@@ -116,12 +121,12 @@
 
   function spawn(state) {
     if (state.x + SPAWN_AHEAD < state.nextSpawnX) return;
-    let pool = PATTERNS.filter((p) => p.unlock <= state.time);
+    let pool = PATTERNS.filter((p) => state.mode === 'rush' || p.unlock <= state.time);
     // The first pattern after the unlock is always a jump-and-swap one, so every run meets one early.
     if (!state.multiSeen && pool.some((p) => p.multi)) pool = pool.filter((p) => p.multi);
     const p = pool[Math.floor(random(state) * pool.length)];
     const last = placePattern(state, p, state.nextSpawnX);
-    // Breathing room between patterns shrinks as the run speeds up; never under 0.9 s.
+    // Breathing room between patterns shrinks as the run speeds up; never under 0.9 s (Rush's, at top speed).
     const ease = 1 - (state.speed - START_SPEED) / (MAX_SPEED - START_SPEED);
     state.nextSpawnX = last + (0.9 + 0.5 * random(state) + 0.8 * ease) * state.speed;
   }
@@ -148,7 +153,7 @@
     }
     state.jumpQueued = state.swapQueued = false;
     state.time += TICK;
-    state.speed = speedAt(state.time);
+    state.speed = state.mode === 'rush' ? MAX_SPEED : speedAt(state.time);
     state.x += state.speed * TICK;
     if (!state.onGround) {
       state.vy -= GRAVITY * TICK;
@@ -200,7 +205,7 @@
   }
 
   const api = {
-    TICK, MARK_SPAN, START_SPEED, MAX_SPEED, HALF_W, RUNNER_H, SPAWN_AHEAD, MULTI_UNLOCK, PATTERNS,
+    TICK, MARK_SPAN, START_SPEED, MAX_SPEED, MODES, HALF_W, RUNNER_H, SPAWN_AHEAD, MULTI_UNLOCK, PATTERNS,
     VIEW_AHEAD, SPLASH, CLOSE_TIME, CLOSE_BONUS, HALF_H, MILESTONE,
     createGame, step, jump, random, speedAt, placePattern, cues,
   };

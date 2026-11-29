@@ -6,10 +6,11 @@ const { play, GAP } = require('./player.js');
 const { createGame, step, TICK } = G;
 
 // The track at top speed with nothing on it; the seed picks the shade order of what is placed.
-function topSpeed(seed) {
-  const s = createGame(seed);
+// Normal gets there at 60 s; Ink Rush is there from the start.
+function topSpeed(seed, mode = 'normal') {
+  const s = createGame(seed, mode);
   s.nextSpawnX = Infinity;
-  s.time = 60;
+  if (mode === 'normal') s.time = 60;
   step(s, TICK, {});
   assert.strictEqual(s.speed, G.MAX_SPEED);
   return s;
@@ -18,10 +19,11 @@ function topSpeed(seed) {
 const gate = (shade, x) => ({ kind: 'gate', shade, x, w: 24, h: Infinity });
 const other = (shade) => (shade === 'black' ? 'white' : 'black');
 
-test('the fair player clears every pattern at top speed, in both shade orders', () => {
+for (const mode of G.MODES) {
+test(`${mode}: the fair player clears every pattern at top speed, in both shade orders`, () => {
   for (const p of G.PATTERNS) {
     for (let seed = 1; seed <= 4; seed++) {
-      const s = topSpeed(seed);
+      const s = topSpeed(seed, mode);
       G.placePattern(s, p, s.x + G.SPAWN_AHEAD);
       const end = Math.max(...s.obstacles.map((o) => o.x + o.w));
       const why = play(s, 5);
@@ -31,11 +33,11 @@ test('the fair player clears every pattern at top speed, in both shade orders', 
   }
 });
 
-test('the fair player clears every pair of patterns back to back at the tightest spacing', () => {
+test(`${mode}: the fair player clears every pair of patterns back to back at the tightest spacing`, () => {
   for (const p of G.PATTERNS) {
     for (const q of G.PATTERNS) {
       for (let seed = 1; seed <= 4; seed++) {
-        const s = topSpeed(seed);
+        const s = topSpeed(seed, mode);
         const last = G.placePattern(s, p, s.x + G.SPAWN_AHEAD);
         G.placePattern(s, q, last + 0.9 * s.speed); // the spawner's least breathing room
         const end = Math.max(...s.obstacles.map((o) => o.x + o.w));
@@ -46,6 +48,9 @@ test('the fair player clears every pair of patterns back to back at the tightest
     }
   }
 });
+}
+
+// Whole Ink Rush runs are in rush.test.js, so they run alongside these.
 
 test('the fair player lasts whole Normal runs: 50 seeds, 120 s each', () => {
   for (let seed = 1; seed <= 50; seed++) {

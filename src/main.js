@@ -10,7 +10,10 @@
   const RUNNER_X = canvas.width - G.VIEW_AHEAD; // the runner stays here on screen; the world scrolls
   const INK = '#000'; // Two-Tone is pure black and pure white, no grey
   const PAPER = '#fff';
-  const HIGH_KEY = 'vector-runner.high';
+  // Each mode's best on the device; Normal keeps the key it had before Ink Rush, so old bests carry over.
+  const HIGH_KEYS = { normal: 'vector-runner.high', rush: 'vector-runner.high.rush' };
+  const MODE_KEY = 'vector-runner.mode'; // the last mode played
+  const NAMES = { normal: 'Normal', rush: 'Ink Rush' };
   const MUTE_KEY = 'vector-runner.muted';
   const RESTART_DELAY = 400; // ms after a hit before a key restarts, so a late jump doesn't skip the score
 
@@ -110,46 +113,76 @@
     setMuted(!muted);
   });
 
-  let mode = 'start'; // 'start' | 'run' | 'over'
-  let state = G.createGame(Date.now());
-  let high = Number(load(HIGH_KEY)) || 0;
+  let screen = 'start'; // 'start' | 'run' | 'over'
+  const saved = load(MODE_KEY);
+  let pick = G.MODES.includes(saved) ? saved : 'normal'; // the mode a start starts
+  let state = G.createGame(Date.now(), pick);
+  const highs = {};
+  for (const m of G.MODES) highs[m] = Number(load(HIGH_KEYS[m])) || 0;
   let overAt = 0;
   let input = { jump: false, swap: false };
 
-  // One move from a key or a tap. Before and after a run, a jump starts it.
-  function press(move) {
+  // One move from a key or a tap. Before and after a run, a jump starts mode m, or the picked one.
+  function press(move, m) {
     startAudio();
-    if (mode === 'start') {
-      if (move === 'jump') mode = 'run';
-    } else if (mode === 'over') {
-      if (move === 'jump' && performance.now() - overAt > RESTART_DELAY) {
-        state = G.createGame(Date.now());
-        mode = 'run';
-      }
-    } else input[move] = true;
+    if (screen === 'run') input[move] = true;
+    else if (move === 'jump' && (screen === 'start' || performance.now() - overAt > RESTART_DELAY)) {
+      pick = m || pick;
+      save(MODE_KEY, pick);
+      state = G.createGame(Date.now(), pick);
+      screen = 'run';
+    }
+  }
+
+  // Left/Right on the start and game-over cards step through the modes.
+  function stepPick(dir) {
+    if (screen === 'run') return;
+    const i = G.MODES.indexOf(pick) + dir;
+    pick = G.MODES[Math.max(0, Math.min(G.MODES.length - 1, i))];
+  }
+
+  // The mode names on the start and game-over cards, in canvas px; a tap on one starts that mode.
+  function modeBoxes() {
+    const cx = screen === 'start' ? 470 : canvas.width / 2;
+    const y = screen === 'start' ? 150 : 124;
+    return G.MODES.map((m, i) => ({ mode: m, x: cx - 170 + i * 180, y, w: 160, h: 32 }));
+  }
+
+  function modeAt(t) {
+    const r = canvas.getBoundingClientRect();
+    const x = ((t.clientX - r.left) * canvas.width) / r.width;
+    const y = ((t.clientY - r.top) * canvas.height) / r.height;
+    const box = modeBoxes().find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+    return box && box.mode;
   }
 
   addEventListener('keydown', (e) => {
     const jumpKey = e.code === 'Space' || e.code === 'ArrowUp';
     const swapKey = e.code === 'ArrowDown';
     const muteKey = e.code === 'KeyM';
-    if (!jumpKey && !swapKey && !muteKey) return;
+    const pickDir = e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0;
+    if (!jumpKey && !swapKey && !muteKey && !pickDir) return;
     e.preventDefault(); // don't scroll the page
     if (e.repeat) return; // one move per press, not one per auto-repeat
-    if (muteKey) {
+    if (pickDir) stepPick(pickDir);
+    else if (muteKey) {
       startAudio();
       setMuted(!muted);
     } else press(jumpKey ? 'jump' : 'swap');
   });
 
   // Touch (the owner's pick): a tap on the left half of the screen jumps, on the right half swaps.
-  // Any tap starts or restarts a run. A tap on the mute button is left to the button.
+  // Before and after a run, a tap on a mode's name starts that mode and a tap anywhere else the
+  // picked one. A tap on the mute button is left to the button.
   let touchUI = matchMedia('(pointer: coarse)').matches; // show tap hints instead of keys
   addEventListener('touchstart', (e) => {
     if (e.target === muteButton) return;
     e.preventDefault(); // no scroll, zoom or mouse click from this touch
     touchUI = true;
-    for (const t of e.changedTouches) press(mode === 'run' && t.clientX >= innerWidth / 2 ? 'swap' : 'jump');
+    for (const t of e.changedTouches) {
+      if (screen === 'run') press(t.clientX >= innerWidth / 2 ? 'swap' : 'jump');
+      else press('jump', modeAt(t));
+    }
   }, { passive: false });
   // Phones unlock audio on touchend, not touchstart.
   addEventListener('touchend', () => {
@@ -233,7 +266,7 @@
 
   // The ink-blot: a round splash of ink with two eyes, in its shade, that wobbles as it runs.
   function drawRunner() {
-    const running = state.onGround && mode === 'run';
+    const running = state.onGround && screen === 'run';
     const wob = running ? Math.sin(state.time * 20) * 0.07 : 0;
     const black = state.shade === 'black';
     ctx.save();
@@ -318,38 +351,57 @@
     drawRunner();
 
     panel(canvas.width - 172, 8, 164, 28);
-    text(`HI ${pad(high)}  ${pad(state.score)}`, canvas.width - 16, 28, 16, 'right', 'bold');
+    text(`HI ${pad(highs[pick])}  ${pad(state.score)}`, canvas.width - 16, 28, 16, 'right', 'bold');
 
-    if (mode === 'start') {
+    if (screen === 'start') {
       const cx = 470; // right of the runner, so it stays in view
-      panel(cx - 290, 44, 580, 148);
-      text('Two-Tone', cx, 82, 32, 'center', 'bold');
-      if (touchUI) text('Tap left: jump    Tap right: swap shade', cx, 112, 18, 'center', 'bold');
-      else text('Space or Up: jump    Down: swap shade    M: sound', cx, 112, 16);
-      text('Rocks need a jump. A gate lets through only its own shade.', cx, 136, 14);
-      text('Half gate: run through in its bottom shade, jump through in its top one.', cx, 154, 14);
-      text(touchUI ? 'Tap to start' : 'Press Space to start', cx, 180, 18, 'center', 'bold');
-    } else if (mode === 'over') {
-      panel(220, 48, 360, 116);
-      text('Game over', canvas.width / 2, 86, 32, 'center', 'bold');
-      text(`Score ${state.score}    High score ${high}`, canvas.width / 2, 118, 18);
-      text(touchUI ? 'Tap to run again' : 'Press Space to run again', canvas.width / 2, 148, 16);
+      panel(cx - 290, 44, 580, 178);
+      text('Two-Tone', cx, 78, 32, 'center', 'bold');
+      if (touchUI) text('Tap left: jump    Tap right: swap shade', cx, 104, 18, 'center', 'bold');
+      else text('Space or Up: jump    Down: swap shade    Left/Right: mode    M: sound', cx, 104, 16);
+      text('Rocks need a jump. A gate lets through only its own shade.', cx, 124, 14);
+      text('Half gate: run through in its bottom shade, jump through in its top one.', cx, 140, 14);
+      drawModes();
+      const go = touchUI ? 'Tap a mode to start' : 'Press Space to start';
+      text(`${NAMES[pick]} best ${highs[pick]}    ${go}`, cx, 208, 16, 'center', 'bold');
+    } else if (screen === 'over') {
+      const cx = canvas.width / 2;
+      panel(cx - 180, 48, 360, 160);
+      text('Game over', cx, 84, 32, 'center', 'bold');
+      text(`Score ${state.score}    ${NAMES[pick]} best ${highs[pick]}`, cx, 112, 18);
+      drawModes();
+      text(touchUI ? 'Tap a mode, or anywhere to run again' : 'Left/Right: mode    Space: run again', cx, 190, 16);
     }
+  }
+
+  // The picked mode is ink with paper letters; the other is paper with an ink edge.
+  function drawModes() {
+    for (const b of modeBoxes()) {
+      const picked = b.mode === pick;
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = INK;
+      ctx.fillStyle = picked ? INK : PAPER;
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+      ctx.fillStyle = picked ? PAPER : INK;
+      text(NAMES[b.mode], b.x + b.w / 2, b.y + 22, 18, 'center', 'bold');
+    }
+    ctx.fillStyle = INK;
   }
 
   let last = performance.now();
   function frame(now) {
-    if (mode === 'run') {
+    if (screen === 'run') {
       const before = { ...state };
       G.step(state, (now - last) / 1000, input);
       input = { jump: false, swap: false };
       for (const c of G.cues(before, state)) play(c);
       if (state.over) {
-        mode = 'over';
+        screen = 'over';
         overAt = now;
-        if (state.score > high) {
-          high = state.score;
-          save(HIGH_KEY, high);
+        if (state.score > highs[state.mode]) {
+          highs[state.mode] = state.score;
+          save(HIGH_KEYS[state.mode], state.score);
         }
       }
     }
