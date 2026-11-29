@@ -90,10 +90,16 @@
     milestone: (t) => noise('bandpass', 500, 3500, t, 0.12, 0.35, 0.3), // a soft brush-swish
   };
 
+  // Wakes a suspended context. A browser that can't start audio (no output device) rejects the
+  // resume, or throws: that means silence, not an error on the page.
+  function wake() {
+    if (audio && audio.state === 'suspended') new Promise((r) => r(audio.resume())).catch(() => {});
+  }
+
   function play(name) {
     if (muted || !audio) return;
     try {
-      if (audio.state === 'suspended') audio.resume();
+      wake();
       SOUNDS[name](audio.currentTime + 0.01, state.shade);
     } catch (e) {
       // a sound failure means silence, as in startAudio(), never a frozen frame loop
@@ -187,7 +193,7 @@
   // Phones unlock audio on touchend, not touchstart.
   addEventListener('touchend', () => {
     startAudio();
-    if (audio && audio.state === 'suspended') audio.resume();
+    wake();
   });
 
   const pad = (n) => String(n).padStart(5, '0');

@@ -14,7 +14,8 @@ const WIDTH = 400; // the phone's screen width in CSS px, portrait
 const HEIGHT = (WIDTH * 240) / 800; // the canvas's height on that screen
 
 // store: the page's localStorage as a plain object, or 'blocked' for storage that throws.
-function page(store = {}) {
+// extra: more globals for the page, such as an AudioContext.
+function page(store = {}, extra = {}) {
   const listeners = {};
   const inputs = []; // the input each game step was given
   const modes = []; // the mode passed to each createGame
@@ -51,6 +52,7 @@ function page(store = {}) {
     innerWidth: WIDTH,
     addEventListener(type, fn, opts) { listeners[type] = { fn, opts }; },
   };
+  Object.assign(win, extra);
   win.window = win;
   vm.runInNewContext(MAIN, win);
   return {
@@ -212,4 +214,30 @@ test('with storage blocked, both modes still pick and play', () => {
     p.die();
     assert.ok(p.textWith('Game over'), `${mode} ends and shows its card`);
   }
+});
+
+test("a browser that can't start audio stays silent: its rejected resume is never an error on the page", async () => {
+  // WebKit with no output device: the context stays suspended and every resume() rejects.
+  let resumes = 0;
+  class AudioContext {
+    constructor() { this.state = 'suspended'; this.sampleRate = 8000; }
+    createBuffer(c, n) { return { getChannelData: () => new Float32Array(n) }; }
+    resume() { resumes++; return Promise.reject(new Error('Failed to start the audio device')); }
+  }
+  const unhandled = [];
+  const onUnhandled = (e) => unhandled.push(e);
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    const p = page({}, { AudioContext });
+    p.touch(10); // a tap starts the run, and its touchend wakes the audio
+    p.frame();
+    p.touch(WIDTH - 10); // a swap plays its sound
+    p.frame();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.ok(resumes >= 2, 'both the touchend and the sound woke it');
+    assert.strictEqual(p.inputs.length, 2, 'the run goes on');
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+  assert.deepStrictEqual(unhandled, []);
 });
