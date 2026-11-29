@@ -2,33 +2,240 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Two-Tone</title>
 <link rel="icon" href="data:,"> <!-- an empty icon in the page, so no browser asks for /favicon.ico -->
 <style>
-  /* no scroll, pinch-zoom, double-tap zoom, text selection or long-press menu while playing */
-  html, body { margin: 0; height: 100%; background: #fff; overflow: hidden; touch-action: none;
-               user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  body { display: flex; align-items: center; justify-content: center; }
-  #stage { position: relative; }
-  /* fit the 800x240 canvas inside the window, whichever side is tighter; the frame marks where the paper ends */
-  /* dvh leaves out a phone's address bar; a browser without it keeps the vh line */
-  canvas { width: min(100vw, 800px, calc(100vh * 800 / 240)); width: min(100vw, 800px, calc(100dvh * 800 / 240));
-           height: auto; display: block;
-           outline: 2px solid #000; }
-  #mute { position: absolute; top: 8px; left: 8px; font: bold 13px sans-serif; color: #000; background: #fff;
-          border: 2px solid #000; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
-  @media (pointer: coarse) { #mute { padding: 10px 14px; } } /* a finger-sized target */
-  @media (orientation: portrait) { #mute { top: auto; bottom: calc(100% + 8px); left: 0; } } /* above the thin canvas, not over it */
-  #mute[aria-pressed="true"] { color: #fff; background: #000; }
+  /* Silent Reel: the page is a dark theatre and the game is its lit screen. Only #000 and #fff. */
+  @font-face { font-family: "Limelight"; font-weight: 400; font-display: swap;
+    src: url("fonts/limelight-400-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Libre Baskerville"; font-weight: 400 700; font-display: swap;
+    src: url("fonts/libre-baskerville-latin.woff2") format("woff2"); }
+  /* Until the fonts arrive, a local serif sized to the same widths (where size-adjust is known).
+     Every text box also has a set line-height, and single-line ones a set height and no wrap, so
+     the swap moves nothing on Safari 15 and 16, which lack size-adjust. */
+  @font-face { font-family: "Limelight fallback"; size-adjust: 126%;
+    src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Liberation Serif"); }
+  @font-face { font-family: "Baskerville fallback"; size-adjust: 125%;
+    src: local("Times New Roman"), local("TimesNewRomanPSMT"), local("Liberation Serif"); }
+
+  :root {
+    --ink: #000; --paper: #fff;
+    --marquee: "Limelight", "Limelight fallback", serif;
+    --title: "Libre Baskerville", "Baskerville fallback", serif;
+    --gut: 16px;
+    --film: 0px; /* room for the sprocket strips */
+    /* film sprockets, drawn inline: the SVG namespace is a name, nothing is fetched */
+    --sprockets: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='36'%3E%3Crect x='7' y='9' width='14' height='18' rx='3' fill='%23fff'/%3E%3C/svg%3E");
+  }
+  @media (min-width: 700px) { :root { --gut: 32px; --film: 34px; } }
+  @media (min-width: 1100px) { :root { --gut: 48px; } }
+  * { box-sizing: border-box; }
+  html { background: var(--ink); color: var(--paper); -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font: 400 17px/1.5 var(--title); }
+  ::selection { background: var(--paper); color: var(--ink); }
+  /* Focus: Safari before 15.4 drops the :focus-visible rule and keeps the :focus one. */
+  :focus { outline: 3px solid var(--paper); outline-offset: 4px; }
+  :focus:not(:focus-visible) { outline: none; }
+  [tabindex="-1"]:focus { outline: none; } /* a heading or the screen, focused on a screen change */
+  [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; -webkit-appearance: none; appearance: none; background: none;
+           border-radius: 0; margin: 0; cursor: pointer; }
+  kbd { display: inline-block; font: inherit; line-height: 1.3; border: 1px solid currentColor; padding: 0 .3em; border-radius: 3px; }
+
+  /* Film edges down both sides of the theatre, at laptop width. */
+  .film { position: fixed; top: 0; bottom: 0; width: 28px; background: var(--sprockets) repeat-y; pointer-events: none; }
+  .film.l { left: 6px; } .film.r { right: 6px; }
+  @media (max-width: 699px) { .film { display: none; } }
+
+  [data-screen] { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+                  padding: 28px calc(var(--gut) + var(--film)) 36px; }
+  /* A cut between two menu screens: the iris opens on the new one. Never into or out of Play. */
+  .iris { -webkit-animation: iris .45s cubic-bezier(.16, 1, .3, 1); animation: iris .45s cubic-bezier(.16, 1, .3, 1); }
+  @-webkit-keyframes iris { from { -webkit-clip-path: circle(0% at 50% 50%); } to { -webkit-clip-path: circle(75% at 50% 50%); } }
+  @keyframes iris { from { -webkit-clip-path: circle(0% at 50% 50%); clip-path: circle(0% at 50% 50%); }
+                    to { -webkit-clip-path: circle(75% at 50% 50%); clip-path: circle(75% at 50% 50%); } }
+
+  /* An intertitle card: a 1px rule, a 6px gap, a 3px double rule, deco corners. */
+  .card { position: relative; width: 100%; max-width: 1000px; border: 1px solid var(--paper); padding: 6px;
+          animation: shimmer 1.2s steps(1, end) infinite; }
+  /* The projector's shimmer: under 4% opacity, changing at most 3 times a second (here 2.5). */
+  @keyframes shimmer { 0% { opacity: 1; } 33.333% { opacity: .97; } 66.667% { opacity: .985; } }
+  .card > .in { border: 3px double var(--paper); padding: 40px 48px; text-align: center; }
+  .corner { position: absolute; width: 26px; height: 26px; }
+  .corner.tl { top: -9px; left: -9px; } .corner.tr { top: -9px; right: -9px; transform: scaleX(-1); }
+  .corner.bl { bottom: -9px; left: -9px; transform: scaleY(-1); } .corner.br { bottom: -9px; right: -9px; transform: scale(-1); }
+
+  .mark { margin: 0; height: 118px; font: 400 124px/118px var(--marquee); letter-spacing: .02em; white-space: nowrap; }
+  .tag { margin: 14px auto 0; max-width: 500px; height: 60px; font: italic 400 20px/30px var(--title); }
+  .rule { display: block; width: 180px; height: 12px; margin: 20px auto; }
+
+  /* The star: the blot in an oval portrait, billed as a silent picture bills its lead. */
+  .star { display: flex; align-items: center; justify-content: center; gap: 22px; }
+  .oval { flex: none; width: 104px; height: 128px; border-radius: 50%; background: var(--paper); border: 3px double var(--ink);
+          box-shadow: 0 0 0 2px var(--paper); display: flex; align-items: center; justify-content: center; }
+  .oval svg { width: 66px; height: 66px; }
+  .billing { flex: none; width: 200px; margin: 0; text-align: left; font: italic 400 16px/22px var(--title); white-space: nowrap; }
+  .billing b { display: block; height: 30px; font: 400 26px/30px var(--marquee); font-style: normal; }
+
+  .reels { display: flex; gap: 28px; margin-top: 28px; }
+  .reel { flex: 1 1 0; height: 92px; border: 1px solid var(--paper); padding: 0 12px; white-space: nowrap; }
+  .reel span { display: block; height: 20px; font: italic 400 15px/20px var(--title); }
+  .reel b { display: block; height: 44px; margin-top: 4px; font: 400 36px/44px var(--marquee); }
+  .reel:hover, .reel.lit { background: var(--paper); color: var(--ink); }
+  .reel.lit:hover { background: var(--ink); color: var(--paper); }
+  .reel.lit:focus { outline-color: var(--paper); }
+
+  /* Fixed cells, so a link whose font swaps in keeps its place. */
+  .below { display: grid; grid-template-columns: 150px 250px 130px 180px; justify-content: center; gap: 0 16px; margin-top: 24px; }
+  .below .link { width: 100%; }
+  .link { display: inline-block; height: 44px; padding: 0 2px; border: 0; white-space: nowrap;
+          font: 400 14px/44px var(--title); letter-spacing: .12em; text-transform: uppercase; }
+  .link { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .35em; }
+
+  /* The other menu screens: a title card and a way back. */
+  .scene-head { text-align: center; }
+  .scene-head h1 { margin: 0; height: 72px; font: 400 64px/72px var(--marquee); white-space: nowrap; }
+  .scene-head p { margin: 14px auto 0; max-width: 520px; height: calc(var(--lines) * 26px); font: italic 400 17px/26px var(--title); }
+  .back { margin: 26px 0 0; text-align: center; }
+  .back .link { width: 280px; }
+
+  /* Play: the real game is the lit screen in the dark house. */
+  [data-screen="play"] { justify-content: flex-start; padding-top: 0; }
+  .playbar { width: min(100%, 1000px); height: 64px; display: flex; justify-content: space-between; align-items: center; }
+  .playbar .link { flex: none; width: 120px; text-align: left; }
+  .reel-name { flex: 1 1 0; min-width: 0; text-align: right; margin: 0; font: 400 14px/44px var(--title); letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
+  .stage { position: relative; z-index: 2; width: min(100%, 1000px, calc((100vh - 150px) * 10 / 3)); margin-top: 24px; }
+  .screen { background: var(--paper); border-radius: 22px / 14px; overflow: hidden; outline: 1px solid var(--paper); outline-offset: 6px;
+            touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent; }
+  #game { display: block; width: 100%; height: auto; }
+  .subtitle { margin: 26px 0 0; max-width: 560px; height: 52px; text-align: center; font: italic 400 17px/26px var(--title); }
+  /* House lights: as a run starts from a menu, the theatre around the screen fades down. */
+  .house { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1; background: var(--paper); opacity: 0; pointer-events: none; }
+  .lights .house { animation: lights .3s ease-out both; }
+  @keyframes lights { from { opacity: .5; } to { opacity: 0; } }
+
+  /* Game over: a black intertitle over the stopped run. */
+  .over { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 380px;
+          background: var(--ink); border: 1px solid var(--paper); padding: 5px; box-shadow: 0 0 0 4px var(--ink); }
+  .over > .in { border: 3px double var(--paper); padding: 14px 20px 18px; text-align: center; }
+  .over h2 { margin: 0; height: 44px; font: 400 40px/44px var(--marquee); white-space: nowrap; }
+  .over p { margin: 4px 0 0; height: 24px; font: italic 400 16px/24px var(--title); white-space: nowrap; }
+  .over p b { font-style: normal; font-weight: 700; }
+  .over-buttons { display: flex; gap: 14px; margin-top: 12px; }
+  .over .reel { height: 48px; font: 400 24px/46px var(--marquee); }
+
+  @media (max-width: 1199px) { .below { grid-template-columns: 250px 250px; } }
+  @media (max-width: 899px) { .below { grid-template-columns: 250px; } }
+  @media (max-width: 699px) {
+    .card > .in { padding: 26px 14px; }
+    .mark { height: 56px; font-size: 54px; line-height: 56px; }
+    .tag { max-width: 290px; height: 75px; font-size: 17px; line-height: 25px; }
+    .star { gap: 14px; } .oval { width: 84px; height: 104px; } .oval svg { width: 54px; height: 54px; }
+    .billing { width: 182px; font-size: 15px; }
+    .reels { flex-direction: column; gap: 14px; }
+    .reels .reel { flex: none; height: 82px; }
+    .reel b { font-size: 30px; }
+    .scene-head h1 { height: 52px; font-size: 44px; line-height: 52px; }
+    .scene-head p { height: calc(var(--phone-lines) * 26px); }
+    [data-screen="play"] { padding: 0 0 24px; }
+    .playbar { padding: 0 var(--gut); }
+    .stage { width: 100%; margin-top: 12px; }
+    .screen { border-radius: 0; outline: 0; }
+    /* the card sits under the thin screen, not over it */
+    .over { position: relative; top: auto; left: auto; transform: none; width: auto; margin: 20px var(--gut) 0; box-shadow: none; }
+    .subtitle { height: 78px; padding: 0 var(--gut); font-size: 16px; }
+  }
+  /* Reduced motion (the device's setting, or the page's Motion button): no iris, no shimmer, no fade. */
+  [data-motion="reduced"] .iris, [data-motion="reduced"] .card { -webkit-animation: none; animation: none; }
+  [data-motion="reduced"] .house { display: none; }
+  @media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) .card { animation: none; } }
 </style>
 </head>
 <body>
-<div id="stage">
-<canvas id="game" width="800" height="240" aria-label="Two-Tone: Left or Right picks Normal or Ink Rush before a run; Space, Up or tap the left half to jump; Down or tap the right half to swap shade; M to mute"></canvas>
-<button id="mute" type="button" aria-pressed="false" title="Mute (M)">Sound on</button>
-</div>
+<div class="film l" aria-hidden="true"></div><div class="film r" aria-hidden="true"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="corner" viewBox="0 0 26 26"><path d="M1 25V9l8-8h16M5 25V11l6-6h14" fill="none" stroke="#fff" stroke-width="1.5"/><rect x="9" y="9" width="5" height="5" fill="#fff" transform="rotate(45 11.5 11.5)"/></symbol>
+  <symbol id="flourish" viewBox="0 0 180 12"><path d="M0 6h70M110 6h70" stroke="#fff" stroke-width="1.5"/><path d="M90 1l6 5-6 5-6-5z" fill="#fff"/><circle cx="76" cy="6" r="2" fill="#fff"/><circle cx="104" cy="6" r="2" fill="#fff"/></symbol>
+</svg>
+<main>
+
+<section data-screen="title" aria-labelledby="t-title">
+  <div class="card">
+    <svg class="corner tl" aria-hidden="true"><use href="#corner"/></svg><svg class="corner tr" aria-hidden="true"><use href="#corner"/></svg>
+    <svg class="corner bl" aria-hidden="true"><use href="#corner"/></svg><svg class="corner br" aria-hidden="true"><use href="#corner"/></svg>
+    <div class="in">
+      <h1 class="mark" id="t-title" data-focus tabindex="-1">Two-Tone</h1>
+      <p class="tag">A picture in two shades, in which a blot of ink must change itself to pass.</p>
+      <svg class="rule" aria-hidden="true"><use href="#flourish"/></svg>
+      <div class="star">
+        <div class="oval" aria-hidden="true">
+          <svg viewBox="-28 -28 56 56"><path d="M-20 4C-24-14-10-26 4-22C18-26 26-10 21 4C24 16 10 24-2 22C-16 26-26 16-20 4Z" fill="#000"/><circle cx="5" cy="-6" r="4" fill="#fff"/><circle cx="14" cy="-6" r="4" fill="#fff"/></svg>
+        </div>
+        <p class="billing">starring<b>The Blot</b>in its first and only role</p>
+      </div>
+      <div class="reels">
+        <button class="reel" type="button" data-start="normal"><span>Reel one</span><b>Normal</b></button>
+        <button class="reel lit" type="button" data-start="rush"><span>Reel two</span><b>Ink Rush</b></button>
+      </div>
+      <div class="below">
+        <button class="link" type="button" data-go="howto">How to play</button>
+        <button class="link" type="button" data-go="scores">The cast: high scores</button>
+        <button class="link" type="button" id="mute" aria-pressed="false" title="Sound (M)">Sound on</button>
+        <button class="link" type="button" id="motion">Motion: full</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-screen="howto" aria-labelledby="h-title" hidden>
+  <div class="scene-head">
+    <h1 id="h-title" data-focus tabindex="-1">How to play</h1>
+    <p style="--lines: 3; --phone-lines: 4">Space or Up, or a tap on the left half of the screen, jumps. Down, or a tap on the right half, swaps your shade. M turns the sound off and on.</p>
+    <p style="--lines: 3; --phone-lines: 4">Rocks want a jump. A gate lets through only its own shade. A half gate: run through in its bottom shade, or jump through in its top one.</p>
+  </div>
+  <p class="back"><button class="link" type="button" data-back>Back to the title <kbd>Esc</kbd></button></p>
+</section>
+
+<section data-screen="scores" aria-labelledby="s-title" hidden>
+  <div class="scene-head">
+    <h1 id="s-title" data-focus tabindex="-1">The Cast</h1>
+    <p style="--lines: 1; --phone-lines: 2">The top ten for each reel open here soon.</p>
+  </div>
+  <p class="back"><button class="link" type="button" data-back>Back to the title <kbd>Esc</kbd></button></p>
+</section>
+
+<section data-screen="play" aria-labelledby="p-reel" hidden>
+  <div class="house" aria-hidden="true"></div>
+  <div class="playbar">
+    <button class="link" type="button" data-back>Back <kbd>Esc</kbd></button>
+    <p class="reel-name" id="p-reel">Reel one · Normal</p>
+  </div>
+  <div class="stage">
+    <div class="screen" id="screen" data-focus tabindex="-1" role="application"
+      aria-label="Two-Tone. Space, Up or a tap on the left half jumps; Down or a tap on the right half swaps your shade; M mutes">
+      <canvas id="game" width="800" height="240" aria-hidden="true"></canvas>
+    </div>
+    <div class="over" id="over" role="group" aria-labelledby="over-title over-text" hidden>
+      <div class="in">
+        <h2 id="over-title">The End</h2>
+        <p id="over-text">Score <b id="over-score">0</b> · <span id="over-mode">Normal</span> best <b id="over-best">0</b></p>
+        <div class="over-buttons">
+          <button class="reel lit" type="button" id="retry">Retry</button>
+          <button class="reel" type="button" data-back>Back</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="subtitle">Space or Up, or a tap on the left half, jumps. Down, or a tap on the right half, swaps your shade.</p>
+</section>
+
+</main>
 <script src="src/game.js"></script>
+<script src="src/page.js"></script>
 <script src="src/main.js"></script>
+<script src="src/screens.js"></script>
 </body>
 </html>
