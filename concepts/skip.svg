@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 260" width="600" height="260">
+  <title>Skip: a paper crane at a pond at dusk, with reeds to jump and flap over and a branch to duck</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b2466"/>
+      <stop offset="1" stop-color="#e07a4f"/>
+    </linearGradient>
+  </defs>
+  <!-- world: dusk sky, low sun, pond bank and water -->
+  <rect width="600" height="260" fill="url(#sky)"/>
+  <circle cx="470" cy="180" r="44" fill="#ffb15e"/>
+  <rect x="0" y="200" width="600" height="60" fill="#123b44"/>
+  <rect x="0" y="196" width="600" height="8" fill="#1f1a2e"/>
+  <g stroke="#ffb15e" stroke-width="2" opacity="0.5">
+    <line x1="440" y1="220" x2="500" y2="220"/><line x1="450" y1="232" x2="490" y2="232"/>
+  </g>
+  <!-- obstacle: a willow branch hanging from above, duck under it -->
+  <path d="M 380 0 C 380 50 400 90 430 120" fill="none" stroke="#1f1a2e" stroke-width="7" stroke-linecap="round"/>
+  <path d="M 395 60 C 395 100 400 140 405 166" fill="none" stroke="#1f1a2e" stroke-width="4" stroke-linecap="round"/>
+  <path d="M 415 95 C 418 130 420 150 422 166" fill="none" stroke="#1f1a2e" stroke-width="4" stroke-linecap="round"/>
+  <path d="M 385 40 C 384 90 385 140 388 166" fill="none" stroke="#1f1a2e" stroke-width="4" stroke-linecap="round"/>
+  <!-- obstacles: a short reed and a tall reed -->
+  <g fill="#1f1a2e">
+    <path d="M 200 198 L 204 168 L 208 198 Z"/><path d="M 208 198 L 213 160 L 216 198 Z"/>
+    <path d="M 290 198 L 294 100 L 299 198 Z"/><path d="M 299 198 L 304 92 L 308 198 Z"/>
+    <ellipse cx="304" cy="92" rx="4" ry="12"/>
+  </g>
+  <!-- the path: jump, flap at the top, land, duck under the branch -->
+  <path d="M 110 180 Q 180 120 230 140 Q 270 50 330 80 Q 360 110 370 186 L 440 186" fill="none" stroke="#fff3dc" stroke-width="2" stroke-dasharray="6 6" opacity="0.8"/>
+  <!-- character: the paper crane, folded from flat triangles -->
+  <g transform="translate(90,178)" stroke="#8a7a62" stroke-width="1.5" stroke-linejoin="round">
+    <polygon points="-24,6 0,-4 24,6 0,14" fill="#fff3dc"/>
+    <polygon points="0,-4 -6,-26 10,4" fill="#f2e2c4"/>
+    <polygon points="24,6 34,-18 40,-18 30,8" fill="#fff3dc"/>
+    <polygon points="-24,6 -36,-10 -18,4" fill="#f2e2c4"/>
+  </g>
+  <!-- the crane ducked flat under the branch -->
+  <g transform="translate(420,190)" stroke="#8a7a62" stroke-width="1.5" stroke-linejoin="round" opacity="0.7">
+    <polygon points="-26,2 0,-4 26,2 0,6" fill="#fff3dc"/>
+    <polygon points="26,2 40,-2 30,4" fill="#fff3dc"/>
+  </g>
+  <g font-family="sans-serif" font-size="13" fill="#fff3dc">
+    <text x="12" y="30" font-size="18" font-weight="bold">Skip</text>
+    <text x="60" y="30">Jump, flap again in mid-air, Down to duck</text>
+    <text x="50" y="245">paper crane</text>
+    <text x="180" y="245">short reed: jump</text>
+    <text x="262" y="66">flap</text>
+    <text x="280" y="232">tall reed: jump + flap</text>
+    <text x="430" y="158">branch: duck</text>
+  </g>
+</svg>
