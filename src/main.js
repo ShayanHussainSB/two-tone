@@ -67,7 +67,8 @@
     f.type = filter;
     f.frequency.setValueAtTime(from, at);
     f.frequency.exponentialRampToValueAtTime(to, at + dur);
-    src.connect(f).connect(envelope(at, attack, dur, vol));
+    src.connect(f); // not chained: connect() may return undefined in some browsers
+    f.connect(envelope(at, attack, dur, vol));
     src.start(at, Math.random() * 0.5);
     src.stop(at + dur);
   }
@@ -88,8 +89,12 @@
 
   function play(name) {
     if (muted || !audio) return;
-    if (audio.state === 'suspended') audio.resume();
-    SOUNDS[name](audio.currentTime + 0.01, state.shade);
+    try {
+      if (audio.state === 'suspended') audio.resume();
+      SOUNDS[name](audio.currentTime + 0.01, state.shade);
+    } catch (e) {
+      // a sound failure means silence, as in startAudio(), never a frozen frame loop
+    }
   }
 
   function setMuted(m) {
