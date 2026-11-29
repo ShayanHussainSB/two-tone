@@ -2,23 +2,29 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Two-Tone</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #fff; }
+  /* no scroll, pinch-zoom, double-tap zoom, text selection or long-press menu while playing */
+  html, body { margin: 0; height: 100%; background: #fff; overflow: hidden; touch-action: none;
+               user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   body { display: flex; align-items: center; justify-content: center; }
   #stage { position: relative; }
   /* fit the 800x240 canvas inside the window, whichever side is tighter; the frame marks where the paper ends */
-  canvas { width: min(100vw, 800px, calc(100vh * 800 / 240)); height: auto; display: block;
+  /* dvh leaves out a phone's address bar; a browser without it keeps the vh line */
+  canvas { width: min(100vw, 800px, calc(100vh * 800 / 240)); width: min(100vw, 800px, calc(100dvh * 800 / 240));
+           height: auto; display: block;
            outline: 2px solid #000; }
   #mute { position: absolute; top: 8px; left: 8px; font: bold 13px sans-serif; color: #000; background: #fff;
           border: 2px solid #000; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+  @media (pointer: coarse) { #mute { padding: 10px 14px; } } /* a finger-sized target */
+  @media (orientation: portrait) { #mute { top: auto; bottom: calc(100% + 8px); left: 0; } } /* above the thin canvas, not over it */
   #mute[aria-pressed="true"] { color: #fff; background: #000; }
 </style>
 </head>
 <body>
 <div id="stage">
-<canvas id="game" width="800" height="240" aria-label="Two-Tone: Space or Up to jump, Down to swap shade, M to mute"></canvas>
+<canvas id="game" width="800" height="240" aria-label="Two-Tone: Space, Up or tap the left half to jump; Down or tap the right half to swap shade; M to mute"></canvas>
 <button id="mute" type="button" aria-pressed="false" title="Mute (M)">Sound on</button>
 </div>
 <script src="src/game.js"></script>

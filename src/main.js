@@ -116,6 +116,19 @@
   let overAt = 0;
   let input = { jump: false, swap: false };
 
+  // One move from a key or a tap. Before and after a run, a jump starts it.
+  function press(move) {
+    startAudio();
+    if (mode === 'start') {
+      if (move === 'jump') mode = 'run';
+    } else if (mode === 'over') {
+      if (move === 'jump' && performance.now() - overAt > RESTART_DELAY) {
+        state = G.createGame(Date.now());
+        mode = 'run';
+      }
+    } else input[move] = true;
+  }
+
   addEventListener('keydown', (e) => {
     const jumpKey = e.code === 'Space' || e.code === 'ArrowUp';
     const swapKey = e.code === 'ArrowDown';
@@ -123,17 +136,25 @@
     if (!jumpKey && !swapKey && !muteKey) return;
     e.preventDefault(); // don't scroll the page
     if (e.repeat) return; // one move per press, not one per auto-repeat
+    if (muteKey) {
+      startAudio();
+      setMuted(!muted);
+    } else press(jumpKey ? 'jump' : 'swap');
+  });
+
+  // Touch (the owner's pick): a tap on the left half of the screen jumps, on the right half swaps.
+  // Any tap starts or restarts a run. A tap on the mute button is left to the button.
+  let touchUI = matchMedia('(pointer: coarse)').matches; // show tap hints instead of keys
+  addEventListener('touchstart', (e) => {
+    if (e.target === muteButton) return;
+    e.preventDefault(); // no scroll, zoom or mouse click from this touch
+    touchUI = true;
+    for (const t of e.changedTouches) press(mode === 'run' && t.clientX >= innerWidth / 2 ? 'swap' : 'jump');
+  }, { passive: false });
+  // Phones unlock audio on touchend, not touchstart.
+  addEventListener('touchend', () => {
     startAudio();
-    if (muteKey) setMuted(!muted);
-    else if (mode === 'start') {
-      if (jumpKey) mode = 'run';
-    } else if (mode === 'over') {
-      if (jumpKey && performance.now() - overAt > RESTART_DELAY) {
-        state = G.createGame(Date.now());
-        mode = 'run';
-      }
-    } else if (jumpKey) input.jump = true;
-    else input.swap = true;
+    if (audio && audio.state === 'suspended') audio.resume();
   });
 
   const pad = (n) => String(n).padStart(5, '0');
@@ -303,15 +324,16 @@
       const cx = 470; // right of the runner, so it stays in view
       panel(cx - 290, 44, 580, 148);
       text('Two-Tone', cx, 82, 32, 'center', 'bold');
-      text('Space or Up: jump    Down: swap shade    M: sound', cx, 112, 16);
+      if (touchUI) text('Tap left: jump    Tap right: swap shade', cx, 112, 18, 'center', 'bold');
+      else text('Space or Up: jump    Down: swap shade    M: sound', cx, 112, 16);
       text('Rocks need a jump. A gate lets through only its own shade.', cx, 136, 14);
       text('Half gate: run through in its bottom shade, jump through in its top one.', cx, 154, 14);
-      text('Press Space to start', cx, 180, 18, 'center', 'bold');
+      text(touchUI ? 'Tap to start' : 'Press Space to start', cx, 180, 18, 'center', 'bold');
     } else if (mode === 'over') {
       panel(220, 48, 360, 116);
       text('Game over', canvas.width / 2, 86, 32, 'center', 'bold');
       text(`Score ${state.score}    High score ${high}`, canvas.width / 2, 118, 18);
-      text('Press Space to run again', canvas.width / 2, 148, 16);
+      text(touchUI ? 'Tap to run again' : 'Press Space to run again', canvas.width / 2, 148, 16);
     }
   }
 
