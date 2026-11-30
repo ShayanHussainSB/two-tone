@@ -65,7 +65,8 @@
 
   // A run that ended, by a hit or by leaving Play: counted in its mode's stats, and put in its table
   // at once under the last initials used, so nothing is lost if the page closes on the initials
-  // screen. Returns { mode, row, place } when it made the table, else null.
+  // screen. Returns { mode, row, place } when it is a new best (1st place: a tie goes below), the
+  // only run that asks for initials; else null, and the game-over card shows.
   function record(s) {
     const mode = s.mode;
     P.saveStats(store, mode, P.countRun(stats[mode], s));
@@ -73,7 +74,7 @@
     const place = P.insert(tables[mode], row);
     if (place) P.saveTable(store, mode, tables[mode]);
     game.best[mode] = P.best(tables[mode]);
-    return place ? { mode, row, place } : null;
+    return place === 1 ? { mode, row, place } : null;
   }
 
   // The initials screen ends by Enter, Esc or Back: the row keeps the letters shown, as do the next.

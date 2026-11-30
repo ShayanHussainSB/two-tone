@@ -680,6 +680,20 @@ test('a run that makes its table holds 0.4 s on the stopped run, then opens the 
   assert.doesNotMatch(p.ids['top-normal'].innerHTML, /class="new"/);
 });
 
+test('a run that makes the top ten but not a new best gets the Retry card, and its row is kept under the last initials', () => {
+  const best = [{ initials: 'TOP', score: TOP, date: '2026-11-01' }];
+  const p = page({ store: { 'vector-runner.top.normal': JSON.stringify(best), 'vector-runner.initials': 'KAI' } });
+  p.start('normal');
+  p.die();
+  const s = p.state;
+  p.wait(500);
+  assert.deepStrictEqual(p.shown, ['play'], 'no initials screen');
+  assert.strictEqual(p.ids.over.hidden, false, 'the game-over card, with Retry');
+  assert.strictEqual(p.focus, p.ids.retry);
+  assert.strictEqual(p.ids['over-best'].textContent, P.number(TOP), 'the best it did not beat');
+  assert.deepStrictEqual(p.table('normal'), [...best, { initials: 'KAI', score: s.score, date: P.today() }]);
+});
+
 test('a slow first game over takes nothing off the hold before the initials either', () => {
   for (const how of ['Space', 'ArrowUp', 'tap']) {
     const p = page({ store: { 'vector-runner.high': '3' } });
