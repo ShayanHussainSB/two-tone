@@ -180,3 +180,65 @@ test('the page is ink and paper only; just the shimmer and the house lights pass
   assert.match(html, /\[data-motion="reduced"\] \.iris, \[data-motion="reduced"\] \.card \{ -webkit-animation: none; animation: none; \}/);
   assert.match(html, /\[data-motion="reduced"\] \.house \{ display: none; \}/);
 });
+
+// The direct children of the element whose opening tag starts at `at`, as their opening tags, plus
+// any loose text among them. Enough HTML for index.html's own markup: no comments, no raw <, no void tags but these.
+const VOID = /^(br|hr|img|input|meta|link|source|wbr)$/i;
+function children(html, at) {
+  const tags = /<(\/?)([a-z][\w-]*)[^>]*>/gi;
+  tags.lastIndex = html.indexOf('>', at) + 1;
+  const kids = [];
+  let depth = 0;
+  let from = tags.lastIndex;
+  for (let m; (m = tags.exec(html));) {
+    if (depth === 0 && html.slice(from, m.index).trim()) kids.push(`text: ${html.slice(from, m.index).trim()}`);
+    if (m[1]) { if (depth-- === 0) return kids; }
+    else if (!VOID.test(m[2])) { if (depth++ === 0) kids.push(m[0]); }
+    else if (depth === 0) kids.push(m[0]);
+    from = tags.lastIndex;
+  }
+  throw new Error('unclosed element');
+}
+
+// What would sit over the canvas while a run is live (the flick label scrolls along its top, from
+// x ~177 to 0 at y 28): the stage may hold only the screen and the game-over card, the screen only
+// the canvas, and no Sound control may be on the play screen outside its bar.
+function overCanvas(html) {
+  const start = html.indexOf('<section data-screen="play"');
+  const play = html.slice(start, html.indexOf('</section>', start));
+  const problems = [];
+  const stage = children(play, play.indexOf('<div class="stage"'));
+  if (stage.length !== 2 || !/^<div class="screen" id="screen"/.test(stage[0]) || !/^<div class="over" id="over"/.test(stage[1])) {
+    problems.push(`stage: ${stage.join(' | ')}`);
+  }
+  const screen = children(play, play.indexOf('<div class="screen" id="screen"'));
+  if (screen.length !== 1 || !/^<canvas id="game"/.test(screen[0])) problems.push(`screen: ${screen.join(' | ')}`);
+  const barAt = play.indexOf('<div class="playbar"');
+  const barEnd = play.indexOf('</div>', barAt) + 6; // shortcut: the bar holds no div; a nested div ends it early
+  const offBar = play.slice(0, barAt) + play.slice(barEnd);
+  if (/id="mute"|<button[^>]*>[^<]*sound|<button[^>]*(title|aria-label)="[^"]*sound/i.test(offBar)) problems.push('a Sound control off the bar');
+  return problems;
+}
+
+test('while a run is live nothing sits over the canvas: Sound is on the title, or in the play bar', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  // The check's teeth: each plant is caught, and Sound in the bar is not.
+  const mute = '<button class="link" type="button" id="mute" aria-pressed="false" title="Sound (M)">Sound on</button>';
+  const canvas = '<canvas id="game" width="800" height="240" aria-hidden="true"></canvas>';
+  const bar = '<div class="playbar">';
+  assert.ok(html.includes(mute) && html.includes(canvas) && html.includes(bar), 'the plants match the page');
+  for (const [where, plant] of [
+    ['in the stage', ['<div class="stage">', `<div class="stage">${mute}`]],
+    ['in the screen', [canvas, canvas + mute]],
+    ['a loose word in the screen', [canvas, `${canvas}Sound`]],
+    ['under the bar', ['<p class="subtitle">', `<button type="button">Sound off</button><p class="subtitle">`]],
+    ['titled Sound, under the bar', ['<p class="subtitle">', `<button type="button" title="Sound (M)">M</button><p class="subtitle">`]],
+  ]) assert.notDeepStrictEqual(overCanvas(html.replace(...plant)), [], where);
+  const play = html.indexOf('<section data-screen="play"');
+  const inBar = html.slice(0, play) + html.slice(play).replace(bar, bar + mute);
+  assert.deepStrictEqual(overCanvas(inBar.replace(mute, '')), [], 'Sound moved from the title into the bar');
+
+  assert.deepStrictEqual(overCanvas(html), []);
+  assert.strictEqual(html.match(/id="mute"/g).length, 1);
+  assert.ok(html.indexOf('id="mute"') < play, 'Sound is on the title page');
+});
