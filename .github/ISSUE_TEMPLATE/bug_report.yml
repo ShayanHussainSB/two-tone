@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in the game or the page doesn't work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Safari 17 on iPhone 13, portrait
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options: [Normal, Ink Rush, Not in a run]
+  - type: dropdown
+    id: input
+    attributes:
+      label: Input
+      options: [Keyboard, Touch, Mouse]
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots, a screen recording, or console errors help a lot.

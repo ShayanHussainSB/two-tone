@@ -1,0 +1,17 @@
+name: Idea
+description: A new mechanic, a page improvement, or anything else.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What should change, and why it would make the game better.
+    validations:
+      required: true
+  - type: checkboxes
+    id: fit
+    attributes:
+      label: Fit
+      options:
+        - label: It keeps the game pure black and white, and it still works offline from a file.
