@@ -11,12 +11,15 @@
   const surface = document.getElementById('screen'); // the lit screen around the canvas: taps land here
   const muteButton = document.getElementById('mute');
   const retryButton = document.getElementById('retry');
-  const scoreText = document.getElementById('p-score'); // the score and best in page type, on a phone
+  const scoreText = document.getElementById('p-score'); // the score and best, in page type in the play bar
   const bestText = document.getElementById('p-best');
-  // A phone: a canvas this narrow would draw the HUD under 14 CSS px, so the score is page type there.
+  // A phone: its canvas is narrow, so the close-call label is drawn larger to stay 14 CSS px.
   const phone = matchMedia('(pointer: coarse)');
+  // The game is drawn in a fixed 800x240 picture; fit() gives the canvas the screen's own pixels for it.
+  const W = canvas.width;
+  const H = canvas.height;
   const GROUND_Y = 200; // canvas y of the ground line
-  const RUNNER_X = canvas.width - G.VIEW_AHEAD; // the runner stays here on screen; the world scrolls
+  const RUNNER_X = W - G.VIEW_AHEAD; // the runner stays here on screen; the world scrolls
   const INK = '#000'; // Two-Tone is pure black and pure white, no grey
   const PAPER = '#fff';
   const MODE_KEY = 'vector-runner.mode'; // the last mode played
@@ -140,7 +143,20 @@
     input = { jump: false, swap: false };
     phase = 'run';
     if (game.onStart) game.onStart(state.mode);
+    fit(); // the play screen shows in onStart, so the canvas has its size now
   }
+
+  // As many canvas pixels as the screen shows (a Retina screen twice as many), so nothing is
+  // stretched and blurred; never fewer than the picture's own, and at most 3 per picture pixel.
+  function fit() {
+    const k = Math.min(3, Math.max(1, (canvas.clientWidth * (window.devicePixelRatio || 1)) / W));
+    if (canvas.width !== Math.round(W * k)) {
+      canvas.width = Math.round(W * k);
+      canvas.height = Math.round(H * k);
+    }
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+  }
+  addEventListener('resize', () => { if (phase !== 'idle') fit(); });
 
   // A run ends by a hit, or by leaving Play mid-run; either way the page scores it.
   function end(now) {
@@ -227,25 +243,10 @@
     wake();
   });
 
-  const pad = (n) => String(n).padStart(5, '0');
-
   function text(str, x, y, size, align, weight) {
     ctx.font = `${weight ? weight + ' ' : ''}${size}px sans-serif`;
     ctx.textAlign = align || 'center';
     ctx.fillText(str, x, y);
-  }
-
-  // A paper card with an ink edge, so text stays readable over a black gate.
-  function panel(x, y, w, h) {
-    ctx.fillStyle = PAPER;
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(x, y, w, h, 8);
-    else ctx.rect(x, y, w, h); // older Safari/Chrome/Firefox lack roundRect: square corners, same card
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = INK;
   }
 
   // Reduced motion (the device's setting or the page's, set on <html> by screens.js): a flicker gate
@@ -272,7 +273,7 @@
 
   function drawObstacle(o) {
     const sx = RUNNER_X + o.x - state.x;
-    if (sx > canvas.width || sx + o.w < 0) return;
+    if (sx > W || sx + o.w < 0) return;
     ctx.strokeStyle = INK;
     if (o.kind === 'rock') { // a hatched rock, white with an ink edge
       ctx.lineWidth = 3;
@@ -327,7 +328,7 @@
         ctx.lineCap = 'butt';
         ctx.fillStyle = INK;
         // 14 CSS px or more on a phone, where the canvas is drawn smaller than its 800 px
-        const size = phone.matches && canvas.clientWidth ? Math.max(14, (14 * canvas.width) / canvas.clientWidth) : 14;
+        const size = phone.matches && canvas.clientWidth ? Math.max(14, (14 * W) / canvas.clientWidth) : 14;
         text(G.closeLabel(o.mult), sx + o.w + 34, Math.max(28, size + 6), size, 'left', 'bold');
       }
     }
@@ -392,13 +393,13 @@
 
   function draw() {
     ctx.fillStyle = PAPER;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, W, H);
 
     // The horizon: one brush stroke that swells and thins along the world.
     ctx.fillStyle = INK;
     ctx.beginPath();
-    for (let sx = 0; sx <= canvas.width; sx += 20) ctx.lineTo(sx, GROUND_Y - 1.5);
-    for (let sx = canvas.width; sx >= 0; sx -= 20) {
+    for (let sx = 0; sx <= W; sx += 20) ctx.lineTo(sx, GROUND_Y - 1.5);
+    for (let sx = W; sx >= 0; sx -= 20) {
       ctx.lineTo(sx, GROUND_Y + 1.5 + 1.5 * Math.sin((sx + state.x) * 0.013));
     }
     ctx.fill();
@@ -409,7 +410,7 @@
     ctx.beginPath();
     for (const m of state.marks) {
       const sx = (((m - state.x) % G.MARK_SPAN) + G.MARK_SPAN) % G.MARK_SPAN;
-      if (sx > canvas.width) continue;
+      if (sx > W) continue;
       const y = GROUND_Y + 10 + ((m * 7) % 24);
       ctx.moveTo(sx, y);
       ctx.lineTo(sx + 8 + (m % 30), y);
@@ -418,15 +419,9 @@
 
     for (const o of state.obstacles) drawObstacle(o);
     drawRunner();
-
-    if (!phone.matches) {
-      panel(canvas.width - 172, 8, 164, 28);
-      text(`HI ${pad(game.best[state.mode])}  ${pad(state.score)}`, canvas.width - 16, 28, 16, 'right', 'bold');
-    }
-    cutCorners();
   }
 
-  // The page-type score on a phone, written only when it changes.
+  // The score and best in the play bar, written only when they change.
   let tallied = '';
   function tally() {
     const best = game.best[state.mode];
@@ -434,35 +429,6 @@
     tallied = `${state.score} ${best}`;
     scoreText.textContent = P.number(state.score);
     bestText.textContent = P.number(best);
-  }
-
-  // The lit screen's rounded corners (its border-radius), cut out of the picture so the page around
-  // shows through. The page doesn't clip the canvas: an elliptical clip costs a mask layer that a
-  // software compositor redraws every frame.
-  let corners = null; // [rx, ry] in canvas pixels; null until measured on a shown canvas
-  addEventListener('resize', () => { corners = null; });
-  function cutCorners() {
-    if (!corners) {
-      if (!canvas.clientWidth) return;
-      const [x, y = x] = getComputedStyle(surface).borderTopLeftRadius.split(' ').map(parseFloat);
-      corners = [x * canvas.width / canvas.clientWidth, y * canvas.height / canvas.clientHeight];
-    }
-    const [rx, ry] = corners;
-    if (!rx || !ry) return;
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.save();
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.beginPath();
-    // each corner: from the canvas's corner point, along the quarter ellipse, and back
-    for (const [px, py, cx, cy, from] of [[0, 0, rx, ry, Math.PI], [w, 0, w - rx, ry, -Math.PI / 2],
-      [w, h, w - rx, h - ry, 0], [0, h, rx, h - ry, Math.PI / 2]]) {
-      ctx.moveTo(px, py);
-      ctx.ellipse(cx, cy, rx, ry, 0, from, from + Math.PI / 2);
-      ctx.closePath();
-    }
-    ctx.fill();
-    ctx.restore();
   }
 
   let last = performance.now();
@@ -480,7 +446,7 @@
       }
     }
     last = now;
-    if (phone.matches) tally(); // even on the frame a run ends and leaves Play for the initials
+    tally(); // every frame, even the one where a run ends and leaves Play for the initials
     if (phase !== 'idle') draw(); // off Play the canvas is hidden
     requestAnimationFrame(frame);
   }

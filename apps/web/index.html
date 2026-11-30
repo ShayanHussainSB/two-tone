@@ -167,10 +167,11 @@
   .hint { margin: 12px 0 0; font-size: 15px; }
 
   /* Play: the real game in the sleeve's die-cut window. */
-  [data-screen="play"] { display: flex; flex-direction: column; align-items: center; }
-  .playbar { width: min(100%, 1040px); display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0 var(--gut); }
+  /* The window and its key line sit in the middle of the room under the bar (their auto margins). */
+  [data-screen="play"] { display: flex; flex-direction: column; align-items: center; padding-bottom: 16px; }
+  .playbar { width: min(100%, 1200px); display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0 var(--gut); margin-bottom: 16px; }
   .reel-name { margin: 0; text-align: right; font: 800 15px/44px var(--body); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
-  .stage { position: relative; width: min(100%, 1040px, calc((100vh - 140px - 2 * var(--sq)) * 10 / 3)); margin-top: clamp(0px, 4vh, 40px);
+  .stage { position: relative; width: min(100% - 2 * var(--gut), 1200px, calc((100vh - 180px - 2 * var(--sq)) * 10 / 3)); margin-top: auto;
            border: 4px solid var(--ink); }
   .stage::before, .stage::after { content: ""; display: block; height: var(--sq); background: var(--checks); }
   .stage::before { border-bottom: 4px solid var(--ink); }
@@ -180,12 +181,13 @@
             touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
             -webkit-tap-highlight-color: transparent; }
   #game { display: block; width: 100%; height: auto; }
-  .subtitle { margin: 16px var(--gut) 0; max-width: 620px; text-align: center; font-size: 16px; }
-  /* A phone (pointer: coarse): the score in page type in the bar; in portrait, thumb pads under the window. */
-  .tally, .pads, .turn, .taps { display: none; }
-  .tally { flex: none; grid-template-columns: 9em 9em; margin: 0; font: 800 13px/44px var(--body); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
-  .tally b { font: 400 18px/44px var(--sign); letter-spacing: 0; font-variant-numeric: tabular-nums; }
-  .pads { flex: 1 1 auto; grid-template-columns: 1fr 1fr; width: 100%; min-height: 200px; margin-top: 18px;
+  .subtitle { margin: 18px var(--gut) auto; text-align: center; font-size: 16px; }
+  /* The score and best in the bar, in the sleeve's type. Fixed cells, so a changing score moves nothing.
+     On a phone in portrait, thumb pads under the window. */
+  .pads, .turn, .taps { display: none; }
+  .tally { flex: none; display: grid; grid-template-columns: 10em 10em; margin: 0; font: 800 13px/44px var(--body); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+  .tally b { margin-left: 6px; font: 400 22px/44px var(--sign); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+  .pads { flex: none; grid-template-columns: 1fr 1fr; width: 100%; height: 36vh; min-height: 200px; margin-top: 18px;
           border-top: 4px solid var(--ink); border-bottom: 4px solid var(--ink);
           touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   .pad { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
@@ -193,6 +195,7 @@
   .pad span { font: 800 13px/1 var(--body); letter-spacing: .14em; text-transform: uppercase; }
   #pad-swap { background: var(--ink); color: var(--paper); }
   .turn, .taps { margin: 12px 0 0; padding: 0 var(--gut); text-align: center; font-size: 15px; }
+  .taps { margin-bottom: auto; }
 
   /* Game over: a sticker on the stopped run. */
   .over { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 380px;
@@ -223,7 +226,7 @@
     .playbar { flex-wrap: wrap; }
     .tally { order: 3; grid-template-columns: 1fr 1fr; width: 100%; line-height: 32px; }
     .tally b { line-height: 32px; }
-    .stage { width: 100%; border-width: 4px 0; margin-top: clamp(12px, 6vh, 60px); }
+    .stage { width: 100%; border-width: 4px 0; }
     /* the card sits under the window, not over it */
     .over { position: relative; top: auto; left: auto; transform: none; width: auto; margin: 20px var(--gut) 0; box-shadow: none; }
     .over p { white-space: normal; }
@@ -231,7 +234,6 @@
   }
   /* After the narrow-screen rules: a phone's own placements win over them. */
   @media (pointer: coarse) {
-    .tally { display: grid; }
     .subtitle { display: none; } /* its words are for keys; a tap on the window still works */
   }
   @media (pointer: coarse) and (orientation: portrait) {
@@ -239,6 +241,7 @@
     [data-screen="play"] { min-height: 0; height: 100vh; height: 100dvh; padding-bottom: 16px; }
     .pads { display: grid; }
     .turn { display: block; }
+    .tally b { font-size: 28px; } /* the window sits low, by the thumbs: the score is read up here */
     /* the card sits under the window, over the top of the pads, so nothing moves when it shows */
     .over { position: absolute; top: calc(100% + 18px); left: var(--gut); right: var(--gut); width: auto; margin: 0; transform: none; }
   }
@@ -402,7 +405,7 @@
   </div>
   <p class="turn">Turn the phone on its side for a bigger view.</p>
   <p class="taps">Tap the left half of the window to jump, the right half to swap.</p>
-  <p class="subtitle">Space or Up, or a tap on the left half, jumps. Down, or a tap on the right half, swaps your shade.</p>
+  <p class="subtitle"><kbd>Space</kbd> or <kbd>Up</kbd> jumps · <kbd>Down</kbd> swaps · <kbd>M</kbd> sound · <kbd>Esc</kbd> back</p>
 </section>
 
 </main>

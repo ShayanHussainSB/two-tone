@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-11-30T18:34:52.819Z",
+        "reason": "Claude, false positive: both findings are the phone Jump/Swap pads, whose words are flex-centred in a block at least 200px tall; 390x844 screenshots show the text far from every edge"
+      }
+    ]
+  }
+}

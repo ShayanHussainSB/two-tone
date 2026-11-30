@@ -116,7 +116,6 @@ function page({ store = fullTables(), extra = {}, reduce = false, coarse = false
       return os;
     },
     scrollTo() {},
-    getComputedStyle: () => ({ borderTopLeftRadius: '0px' }), // square corners: no cut, unless a test says otherwise
     addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
   };
   Object.assign(win, extra);
@@ -878,24 +877,30 @@ test('the pads feed jump and swap at once, on the touch itself, and two thumbs t
 
 const hud = (p) => p.calls.filter(([k, a]) => k === 'fillText' && /^HI /.test(a[0]));
 
-test('on a phone the score and best are page type that follows state.score, and the canvas draws no HUD; a laptop keeps the HUD', () => {
-  const p = page({ coarse: true, store: { 'vector-runner.high.rush': '640' } });
-  p.start('rush');
-  p.frame();
-  assert.deepStrictEqual(hud(p), [], 'no HUD on the canvas');
-  assert.strictEqual(p.ids['p-best'].textContent, '640', 'the mode\'s best');
-  let seen = 0;
-  for (let i = 0; i < 200 && !p.state.over; i++) {
+test('on a phone and a laptop alike the score and best are page type that follows state.score, and the canvas draws no HUD', () => {
+  for (const coarse of [true, false]) {
+    const p = page({ coarse, store: { 'vector-runner.high.rush': '640' } });
+    p.start('rush');
     p.frame();
-    assert.strictEqual(p.ids['p-score'].textContent, P.number(p.state.score));
-    seen = p.state.score;
+    assert.deepStrictEqual(hud(p), [], 'no HUD on the canvas');
+    assert.strictEqual(p.ids['p-best'].textContent, '640', 'the mode\'s best');
+    let seen = 0;
+    for (let i = 0; i < 200 && !p.state.over; i++) {
+      p.frame();
+      assert.strictEqual(p.ids['p-score'].textContent, P.number(p.state.score));
+      seen = p.state.score;
+    }
+    assert.ok(seen > 5, `the score moved: ${seen}`);
   }
-  assert.ok(seen > 5, `the score moved: ${seen}`);
+});
 
-  const laptop = page({ store: { 'vector-runner.high.rush': '640' } });
-  laptop.start('rush');
-  laptop.frame();
-  assert.deepStrictEqual(hud(laptop).map(([, a]) => a[0]), [`HI 00640  ${String(laptop.state.score).padStart(5, '0')}`], 'the laptop draws its HUD');
+test('the canvas gets the screen\'s own pixels: twice the picture on a 2x screen, never fewer than the picture, at most 3x', () => {
+  for (const [cssWidth, dpr, want] of [[1000, 2, 2.5], [400, 1, 1], [1200, 3, 3], [800, undefined, 1]]) {
+    const p = page({ extra: { devicePixelRatio: dpr } });
+    p.ids.game.clientWidth = cssWidth;
+    p.start('normal');
+    assert.deepStrictEqual([p.ids.game.width, p.ids.game.height], [800 * want, 240 * want], `${cssWidth} CSS px at ${dpr}x`);
+  }
 });
 
 test('the close-call label is drawn at 14 CSS px or more on a phone, and as before on a laptop', () => {
@@ -950,19 +955,3 @@ test('on a phone in portrait the game-over card lies over the pads, out of the f
   assert.doesNotMatch(block, /\n  \}/, 'still inside that block');
 });
 
-test('the canvas cuts the lit screen\'s rounded corners out of its picture, and none where the screen is square', () => {
-  // The screen 1000x300 CSS px for an 800x240 canvas: 22px / 14px is 17.6 x 11.2 canvas pixels.
-  for (const [radius, want] of [['22px 14px', [17.6, 11.2]], ['0px', null]]) {
-    const p = page({ extra: { getComputedStyle: (el) => { assert.strictEqual(el, p.ids.screen); return { borderTopLeftRadius: radius }; } } });
-    Object.assign(p.ids.game, { clientWidth: 1000, clientHeight: 300 });
-    p.start('rush');
-    p.frame();
-    const cuts = p.calls.filter(([k]) => k === 'ellipse').map(([, a, op]) => [...a.slice(0, 4).map((v) => Math.round(v * 10) / 10), op]);
-    if (!want) { assert.deepStrictEqual(cuts, [], `${radius}: no cut`); continue; }
-    const [rx, ry] = want;
-    assert.deepStrictEqual(cuts, [[rx, ry], [800 - rx, ry], [800 - rx, 240 - ry], [rx, 240 - ry]]
-      .map(([cx, cy]) => [Math.round(cx * 10) / 10, Math.round(cy * 10) / 10, rx, ry, 'destination-out']), 'one quarter ellipse at each corner');
-    p.frame();
-    assert.strictEqual(p.calls.filter(([k]) => k === 'ellipse').length, 4, 'every frame');
-  }
-});
