@@ -5,11 +5,16 @@
 (function () {
   'use strict';
   const G = window.VectorRunner;
+  const P = window.TwoTonePage;
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
   const surface = document.getElementById('screen'); // the lit screen around the canvas: taps land here
   const muteButton = document.getElementById('mute');
   const retryButton = document.getElementById('retry');
+  const scoreText = document.getElementById('p-score'); // the score and best in page type, on a phone
+  const bestText = document.getElementById('p-best');
+  // A phone: a canvas this narrow would draw the HUD under 14 CSS px, so the score is page type there.
+  const phone = matchMedia('(pointer: coarse)');
   const GROUND_Y = 200; // canvas y of the ground line
   const RUNNER_X = canvas.width - G.VIEW_AHEAD; // the runner stays here on screen; the world scrolls
   const INK = '#000'; // Two-Tone is pure black and pure white, no grey
@@ -197,17 +202,25 @@
   });
 
   // Touch (the owner's pick): on the lit screen, a tap on its left half jumps and on its right half
-  // swaps; after a run a tap there runs again. Taps anywhere else belong to the page.
-  surface.addEventListener('touchstart', (e) => {
+  // swaps; on a phone in portrait the Jump and Swap pads under it do the same. After a run a tap on
+  // either runs again. Taps anywhere else belong to the page. move(touch) names the touch's move.
+  function touched(e, move) {
     if (phase === 'idle') return;
-    e.preventDefault(); // no scroll, zoom or mouse click from this touch
+    e.preventDefault(); // no scroll, zoom or mouse click (and so no 300 ms wait) from this touch
     startAudio();
-    const r = surface.getBoundingClientRect();
     for (const t of e.changedTouches) {
-      if (phase === 'run') input[t.clientX >= r.left + r.width / 2 ? 'swap' : 'jump'] = true;
+      if (phase === 'run') input[move(t)] = true;
       else retry();
     }
+  }
+  surface.addEventListener('touchstart', (e) => {
+    const r = surface.getBoundingClientRect();
+    touched(e, (t) => (t.clientX >= r.left + r.width / 2 ? 'swap' : 'jump'));
   }, { passive: false });
+  // Each pad listens for its own touches, so two thumbs down at once make both moves.
+  for (const move of ['jump', 'swap']) {
+    document.getElementById('pad-' + move).addEventListener('touchstart', (e) => touched(e, () => move), { passive: false });
+  }
   // Phones unlock audio on touchend, not touchstart.
   addEventListener('touchend', () => {
     startAudio();
@@ -313,7 +326,9 @@
         ctx.stroke();
         ctx.lineCap = 'butt';
         ctx.fillStyle = INK;
-        text(`+${G.CLOSE_BONUS * o.mult} x${o.mult}`, sx + o.w + 34, 28, 14, 'left', 'bold');
+        // 14 CSS px or more on a phone, where the canvas is drawn smaller than its 800 px
+        const size = phone.matches && canvas.clientWidth ? Math.max(14, (14 * canvas.width) / canvas.clientWidth) : 14;
+        text(`+${G.CLOSE_BONUS * o.mult} x${o.mult}`, sx + o.w + 34, Math.max(28, size + 6), size, 'left', 'bold');
       }
     }
   }
@@ -404,8 +419,20 @@
     for (const o of state.obstacles) drawObstacle(o);
     drawRunner();
 
-    panel(canvas.width - 172, 8, 164, 28);
-    text(`HI ${pad(game.best[state.mode])}  ${pad(state.score)}`, canvas.width - 16, 28, 16, 'right', 'bold');
+    if (!phone.matches) {
+      panel(canvas.width - 172, 8, 164, 28);
+      text(`HI ${pad(game.best[state.mode])}  ${pad(state.score)}`, canvas.width - 16, 28, 16, 'right', 'bold');
+    }
+  }
+
+  // The page-type score on a phone, written only when it changes.
+  let tallied = '';
+  function tally() {
+    const best = game.best[state.mode];
+    if (tallied === `${state.score} ${best}`) return;
+    tallied = `${state.score} ${best}`;
+    scoreText.textContent = P.number(state.score);
+    bestText.textContent = P.number(best);
   }
 
   let last = performance.now();
@@ -423,6 +450,7 @@
       }
     }
     last = now;
+    if (phone.matches) tally(); // even on the frame a run ends and leaves Play for the initials
     if (phase !== 'idle') draw(); // off Play the canvas is hidden
     requestAnimationFrame(frame);
   }

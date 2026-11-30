@@ -39,7 +39,8 @@ const fullTables = () => {
 // store: the page's localStorage as a plain object (full tables if not given), or 'blocked' for
 // storage that throws.
 // extra: more globals for the page, such as an AudioContext. reduce: the device asks for reduced motion.
-function page({ store = fullTables(), extra = {}, reduce = false } = {}) {
+// coarse: a phone's pointer (pointer: coarse).
+function page({ store = fullTables(), extra = {}, reduce = false, coarse = false } = {}) {
   const docKeys = []; // the document's keydown listeners, run after the target's and before the window's
   const doc = { activeElement: null, documentElement: { dataset: {} }, addEventListener(type, fn) { assert.strictEqual(type, 'keydown'); docKeys.push(fn); } };
   const el = (tag, props) => element(doc, tag, props);
@@ -47,18 +48,19 @@ function page({ store = fullTables(), extra = {}, reduce = false } = {}) {
   const listeners = {}; // window's: type -> [fn]
   const inputs = []; // the input each game step was given
   const games = []; // each state createGame made
-  const calls = []; // [name, args, fillStyle] for each fillRect and clip in the last frame drawn
+  const calls = []; // [name, args, fillStyle, font] for each fillRect, fillText and clip in the last frame drawn
   const ctx = new Proxy({}, {
-    get: (t, k) => (k === 'fillRect' || k === 'clip' ? (...a) => calls.push([k, a, t.fillStyle]) : k in t ? t[k] : () => {}),
+    get: (t, k) => (['fillRect', 'fillText', 'clip'].includes(k) ? (...a) => calls.push([k, a, t.fillStyle, t.font]) : k in t ? t[k] : () => {}),
   });
   const ids = {
-    game: el('canvas', { width: 800, height: 240, getContext: () => ctx }),
+    game: el('canvas', { width: 800, height: 240, clientWidth: WIDTH, getContext: () => ctx }),
     screen: el('div', { getBoundingClientRect: () => ({ left: 0, top: 0, width: WIDTH, height: 120 }) }),
     mute: el('button'), motion: el('button'), retry: el('button'), over: el('div', { hidden: true }),
     'p-reel': el('p'), 'over-score': el('b'), 'over-mode': el('span'), 'over-best': el('b'),
     keep: el('button'), cast: el('div', { dataset: { mode: 'normal' } }), 'cast-note': el('p', { hidden: true }),
     'top-normal': el('tbody'), 'top-rush': el('tbody'), 'stats-normal': el('p'), 'stats-rush': el('p'),
     'i-score': el('b'), 'i-place': el('span'),
+    'pad-jump': el('div'), 'pad-swap': el('div'), 'p-score': el('b'), 'p-best': el('b'),
   };
   for (const i of [0, 1, 2]) ids['i-' + i] = el('input', { dataset: { slot: String(i) }, value: 'A' });
   const headings = {};
@@ -107,7 +109,11 @@ function page({ store = fullTables(), extra = {}, reduce = false } = {}) {
     setTimeout: (fn, ms) => { timers.push([now + ms, fn, ++timerId]); return timerId; },
     clearTimeout: (id) => { timers = timers.filter((t) => t[2] !== id); },
     requestAnimationFrame: (fn) => { nextFrame = fn; },
-    matchMedia: (q) => { assert.strictEqual(q, '(prefers-reduced-motion: reduce)'); return os; },
+    matchMedia: (q) => {
+      if (q === '(pointer: coarse)') return { matches: coarse };
+      assert.strictEqual(q, '(prefers-reduced-motion: reduce)');
+      return os;
+    },
     scrollTo() {},
     addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
   };
@@ -148,6 +154,14 @@ function page({ store = fullTables(), extra = {}, reduce = false } = {}) {
       let prevented = false;
       ids.screen.on.touchstart.fn({ target: ids.screen, changedTouches: [{ clientX: x, clientY: 10 }], preventDefault: () => { prevented = true; } });
       for (const fn of listeners.touchend) fn({ target: ids.screen });
+      return prevented;
+    },
+    // A thumb down on a pad ('jump' or 'swap'); returns whether the page stopped the browser's default.
+    pad(name) {
+      let prevented = false;
+      const target = ids['pad-' + name];
+      target.on.touchstart.fn({ target, changedTouches: [{ clientX: 10, clientY: 10 }], preventDefault: () => { prevented = true; } });
+      for (const fn of listeners.touchend) fn({ target });
       return prevented;
     },
     start(mode) { all['[data-start]'].find((b) => b.dataset.start === mode).click(); },
@@ -596,12 +610,12 @@ test("a browser that can't start audio stays silent: its rejected resume is neve
   assert.deepStrictEqual(unhandled, []);
 });
 
-test('the viewport lets menus pinch-zoom; only the lit screen takes every touch', () => {
+test('the viewport lets menus pinch-zoom; only the lit screen and the pads take every touch', () => {
   const html = read('index.html');
   const viewport = html.match(/<meta name="viewport" content="([^"]*)">/)[1];
   assert.doesNotMatch(viewport, /user-scalable|maximum-scale/);
   const touchNone = [...html.matchAll(/([^{}]*)\{[^}]*touch-action:\s*none/g)].map((m) => m[1].trim());
-  assert.deepStrictEqual(touchNone, ['.screen'], 'touch-action: none on the play surface only');
+  assert.deepStrictEqual(touchNone, ['.screen', '.pads'], 'touch-action: none on the play surface and the pads only');
   assert.match(html, /<div class="screen" id="screen"/);
 });
 
@@ -811,4 +825,111 @@ test('the HUD\'s best is the table\'s top', () => {
   p.start('rush');
   p.key('Escape');
   assert.strictEqual(p.win.TwoToneGame.best.rush, Math.max(640, p.state.score));
+});
+
+// ---- Play on a phone.
+
+test('the pads feed jump and swap at once, on the touch itself, and two thumbs together; after a run a pad retries', () => {
+  const p = page({ coarse: true });
+  for (const name of ['jump', 'swap']) {
+    assert.strictEqual(p.ids['pad-' + name].on.touchstart.opts.passive, false, `the ${name} pad's preventDefault takes effect`);
+    assert.strictEqual(p.pad(name), false, `off Play the ${name} pad leaves the touch to the page`);
+  }
+  p.frame();
+  assert.strictEqual(p.inputs.length, 0, 'no step taken off Play');
+  p.start('normal');
+  // Each move lands in the very next frame: acted on at touchstart, never left to a click 300 ms on.
+  assert.strictEqual(p.pad('jump'), true, 'no scroll, zoom or late mouse click from the touch');
+  p.frame();
+  assert.strictEqual(p.pad('swap'), true);
+  p.frame();
+  p.pad('jump');
+  p.pad('swap');
+  p.frame();
+  p.frame();
+  assert.deepStrictEqual(p.inputs, [
+    { jump: true, swap: false }, { jump: false, swap: true }, { jump: true, swap: true }, { jump: false, swap: false },
+  ]);
+  p.die();
+  const runs = p.games.length;
+  p.pad('swap');
+  assert.strictEqual(p.games.length, runs, 'not within 0.4 s of the hit');
+  p.wait(401);
+  p.pad('swap');
+  assert.strictEqual(p.games.length, runs + 1, 'then a pad runs the reel again');
+  assert.strictEqual(p.ids.over.hidden, true);
+});
+
+const hud = (p) => p.calls.filter(([k, a]) => k === 'fillText' && /^HI /.test(a[0]));
+
+test('on a phone the score and best are page type that follows state.score, and the canvas draws no HUD; a laptop keeps the HUD', () => {
+  const p = page({ coarse: true, store: { 'vector-runner.high.rush': '640' } });
+  p.start('rush');
+  p.frame();
+  assert.deepStrictEqual(hud(p), [], 'no HUD on the canvas');
+  assert.strictEqual(p.ids['p-best'].textContent, '640', 'the mode\'s best');
+  let seen = 0;
+  for (let i = 0; i < 200 && !p.state.over; i++) {
+    p.frame();
+    assert.strictEqual(p.ids['p-score'].textContent, P.number(p.state.score));
+    seen = p.state.score;
+  }
+  assert.ok(seen > 5, `the score moved: ${seen}`);
+
+  const laptop = page({ store: { 'vector-runner.high.rush': '640' } });
+  laptop.start('rush');
+  laptop.frame();
+  assert.deepStrictEqual(hud(laptop).map(([, a]) => a[0]), [`HI 00640  ${String(laptop.state.score).padStart(5, '0')}`], 'the laptop draws its HUD');
+});
+
+test('the close-call label is drawn at 14 CSS px or more on a phone, and as before on a laptop', () => {
+  for (const coarse of [false, true]) {
+    const p = page({ coarse });
+    p.start('normal');
+    const s = p.state;
+    s.nextSpawnX = Infinity;
+    s.obstacles.push({ kind: 'gate', shade: 'black', x: s.x + 200, w: 24, h: Infinity, close: true, mult: 2 });
+    p.frame();
+    const label = p.calls.find(([k, a]) => k === 'fillText' && a[0] === '+20 x2');
+    assert.ok(label, 'the label is drawn');
+    const px = Number(label[3].match(/(\d+(\.\d+)?)px/)[1]);
+    if (coarse) assert.ok(px * WIDTH / 800 >= 14, `${px} canvas px on a ${WIDTH} px wide canvas`);
+    else assert.strictEqual(px, 14);
+  }
+});
+
+test('the drawn view reaches VIEW_AHEAD ahead of the runner, and the page only scales the canvas, never crops it', () => {
+  for (const coarse of [false, true]) {
+    const p = page({ coarse });
+    p.start('normal');
+    const s = p.state;
+    s.nextSpawnX = Infinity;
+    // A gate whose far edge is exactly VIEW_AHEAD ahead of the runner: drawn whole, its edge on the canvas's.
+    const w = 24;
+    s.obstacles.push({ kind: 'gate', shade: 'black', x: s.x + G.VIEW_AHEAD - w, w, h: Infinity });
+    p.frame(0);
+    const runner = 800 - G.VIEW_AHEAD;
+    const gate = p.calls.find(([k, a]) => k === 'fillRect' && a[1] === 0 && a[2] === w);
+    assert.ok(gate, 'drawn');
+    assert.strictEqual(gate[1][0] + w, p.ids.game.width, 'its far edge is the canvas edge');
+    assert.strictEqual(gate[1][0] + w - runner, G.VIEW_AHEAD, 'VIEW_AHEAD ahead of the runner');
+  }
+  const html = read('index.html');
+  assert.match(html, /<canvas id="game" width="800" height="240"/, 'the canvas keeps 800x240');
+  const sizing = [...html.matchAll(/([^{}]*(#game|canvas)[^{}]*)\{([^}]*)\}/g)].map((m) => `${m[1].trim()} {${m[3]}}`);
+  assert.deepStrictEqual(sizing, ['#game { display: block; width: 100%; height: auto; }'], 'one rule sizes it: full width, its own ratio');
+  assert.doesNotMatch(html, /object-fit|object-position|aspect-ratio/, 'nothing fits, crops or reshapes it');
+  for (const [, body] of html.matchAll(/\.screen\s*\{([^}]*)\}/g)) assert.doesNotMatch(body, /(^|[\s;])(max-)?height\s*:|(^|[\s;])(max-)?width\s*:/, '.screen takes its size from the canvas');
+});
+
+test('on a phone in portrait the game-over card lies over the pads, out of the flow, so nothing moves when it shows', () => {
+  const html = read('index.html');
+  // The last .over rule that places it wins, being as specific as the others: it must be the phone portrait one.
+  const placing = [...html.matchAll(/\.over \{([^}]*position:[^}]*)\}/g)];
+  const last = placing[placing.length - 1];
+  assert.match(last[1], /position: absolute/);
+  const media = html.slice(0, last.index).lastIndexOf('@media');
+  const block = html.slice(media, last.index);
+  assert.match(block, /^@media \(pointer: coarse\) and \(orientation: portrait\) \{/);
+  assert.doesNotMatch(block, /\n  \}/, 'still inside that block');
 });
