@@ -1,6 +1,6 @@
 # Architecture
 
-Two-Tone is a static page: one HTML file, four classic scripts, two fonts. There is no build step,
+Two-Tone is a static page: one HTML file, five classic scripts, two fonts. There is no build step,
 no framework, no dependency and no server. It works opened straight from disk (`file://`) as well
 as served.
 
@@ -13,6 +13,7 @@ apps/web/
   src/page.js       the page's rules: settings, storage, score tables, which screen follows which
   src/main.js       canvas drawing, keys and taps, Web Audio tones, the Sound button
   src/screens.js    DOM wiring: screens, focus, Esc and Back, the reels, game over, initials
+  src/diagrams.js   the six looping How to play scenes, drawn with the game's own shapes
   fonts/            Limelight and Libre Baskerville, latin subset, woff2, with their licence
   test/             Node's built-in test runner; one file per area
 ```
