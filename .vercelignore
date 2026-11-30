@@ -1,0 +1,5 @@
+docs
+.github
+apps/web/test
+*.md
+!apps/web/fonts/OFL.txt
