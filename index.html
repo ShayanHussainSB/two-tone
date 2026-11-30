@@ -50,13 +50,17 @@
   .film.l { left: 6px; } .film.r { right: 6px; }
   @media (max-width: 699px) { .film { display: none; } }
 
-  [data-screen] { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  [data-screen] { position: relative; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
                   padding: 28px calc(var(--gut) + var(--film)) 36px; }
-  /* A cut between two menu screens: the iris opens on the new one. Never into or out of Play. */
-  .iris { -webkit-animation: iris .45s cubic-bezier(.16, 1, .3, 1); animation: iris .45s cubic-bezier(.16, 1, .3, 1); }
-  @-webkit-keyframes iris { from { -webkit-clip-path: circle(0% at 50% 50%); } to { -webkit-clip-path: circle(75% at 50% 50%); } }
-  @keyframes iris { from { -webkit-clip-path: circle(0% at 50% 50%); clip-path: circle(0% at 50% 50%); }
-                    to { -webkit-clip-path: circle(75% at 50% 50%); clip-path: circle(75% at 50% 50%); } }
+  /* A cut between two menu screens: the iris opens on the new one. Never into or out of Play. It is ink
+     on a cover that presses go through, not a clip on the screen: a running clip-path stops presses.
+     The ink is a ring round a circle of r 75%; its width shrinks from 150% to 0, so the hole inside
+     opens as circle(0% to 75%) would. At rest the width is 0 and the cover paints nothing. */
+  .ink { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+  .ink circle { fill: none; stroke: #000; stroke-width: 0; }
+  .iris .ink circle { animation: iris .45s cubic-bezier(.16, 1, .3, 1); }
+  @keyframes iris { from { stroke-width: 150%; } to { stroke-width: 0%; } }
+  .film { z-index: 1; } /* the sprockets stay over the ink */
 
   /* An intertitle card: a 1px rule, a 6px gap, a 3px double rule, deco corners. */
   .card { position: relative; width: 100%; max-width: 1000px; border: 1px solid var(--paper); padding: 6px;
@@ -230,7 +234,8 @@
   }
 
   /* Reduced motion (the device's setting, or the page's Motion button): no iris, no shimmer, no fade. */
-  [data-motion="reduced"] .iris, [data-motion="reduced"] .card { -webkit-animation: none; animation: none; }
+  [data-motion="reduced"] .ink { display: none; }
+  [data-motion="reduced"] .card { animation: none; }
   [data-motion="reduced"] .house { display: none; }
   @media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) .card { animation: none; } }
 </style>
@@ -269,6 +274,7 @@
       </div>
     </div>
   </div>
+  <svg class="ink" aria-hidden="true"><circle cx="50%" cy="50%" r="75%"/></svg>
 </section>
 
 <section data-screen="howto" aria-labelledby="h-title" hidden>
@@ -278,6 +284,7 @@
     <p style="--lines: 3; --phone-lines: 4">Rocks want a jump. A gate lets through only its own shade. A half gate: run through in its bottom shade, or jump through in its top one.</p>
   </div>
   <p class="back"><button class="link" type="button" data-back>Back to the title <kbd>Esc</kbd></button></p>
+  <svg class="ink" aria-hidden="true"><circle cx="50%" cy="50%" r="75%"/></svg>
 </section>
 
 <section data-screen="scores" aria-labelledby="s-title" hidden>
@@ -305,6 +312,7 @@
     </div>
   </div>
   <p class="back"><button class="link" type="button" data-back>Back to the title <kbd>Esc</kbd></button></p>
+  <svg class="ink" aria-hidden="true"><circle cx="50%" cy="50%" r="75%"/></svg>
 </section>
 
 <section class="initials" data-screen="initials" aria-labelledby="i-title" hidden>
@@ -334,6 +342,7 @@
   <button class="reel lit keep" type="button" id="keep"><span>Enter</span><b>Keep it</b></button>
   <p class="hint">Type or step the letters. Esc or Back keeps them as shown.</p>
   <p class="back"><button class="link" type="button" data-back>Back to the title <kbd>Esc</kbd></button></p>
+  <svg class="ink" aria-hidden="true"><circle cx="50%" cy="50%" r="75%"/></svg>
 </section>
 
 <section data-screen="play" aria-labelledby="p-reel" hidden>

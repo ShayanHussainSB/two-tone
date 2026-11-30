@@ -177,8 +177,60 @@ test('the page is ink and paper only; just the shimmer and the house lights pass
   const iris = html.match(/animation: iris ([\d.]+)s/);
   assert.ok(Number(iris[1]) <= 0.5, 'the iris takes at most 0.5 s');
   assert.match(html, /\.lights \.house \{ animation: lights \.3s ease-out both; \}/, 'the house lights fade in 0.3 s');
-  assert.match(html, /\[data-motion="reduced"\] \.iris, \[data-motion="reduced"\] \.card \{ -webkit-animation: none; animation: none; \}/);
+  assert.match(html, /\[data-motion="reduced"\] \.ink \{ display: none; \}/, 'no iris cover under reduced motion');
+  assert.match(html, /\[data-motion="reduced"\] \.card \{ animation: none; \}/);
   assert.match(html, /\[data-motion="reduced"\] \.house \{ display: none; \}/);
+});
+
+// What would let the iris swallow presses (task 25): while a clip-path animates on a screen,
+// Chromium hit-tests its controls to <main>. So no keyframes animate clip-path, nothing transitions
+// it, the screen itself (.iris) is not clipped, moved or faded, the iris runs only on the .ink cover,
+// and the cover lets presses through. Enough CSS for index.html's own: flat rules, keyframes, @media.
+function irisFaults(html) {
+  const css = html.match(/<style>([\s\S]*?)<\/style>/)[1].replace(/\/\*[\s\S]*?\*\//g, '');
+  const keyframes = /@(-webkit-)?keyframes ([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g;
+  const faults = [...css.matchAll(keyframes)].filter((m) => /clip-path/.test(m[3])).map((m) => `@keyframes ${m[2]} animates clip-path`);
+  const rules = [...css.replace(keyframes, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => [m[1].trim(), m[2]]);
+  for (const [sel, body] of rules) {
+    if (/transition[^;]*clip-path/.test(body)) faults.push(`${sel}: a clip-path transition`);
+    if (/animation(-name)?\s*:[^;]*\biris\b/.test(body) && sel !== '.iris .ink circle') faults.push(`${sel}: the iris runs off its cover`);
+    if (/\.iris$/.test(sel) && /clip|transform|opacity|animation/.test(body)) faults.push(`${sel}: the screen itself changes in the iris`);
+  }
+  const cover = rules.find(([sel]) => sel === '.ink');
+  if (!cover || !/pointer-events: none/.test(cover[1])) faults.push('.ink: the cover does not let presses through');
+  return faults;
+}
+
+test('the iris is ink on a cover that presses go through, never a running clip on the screen', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const rule = '.iris .ink circle { animation: iris .45s cubic-bezier(.16, 1, .3, 1); }';
+  const frames = '@keyframes iris { from { stroke-width: 150%; } to { stroke-width: 0%; } }';
+  const cover = '.ink { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }';
+  assert.ok(html.includes(rule) && html.includes(frames) && html.includes(cover), 'the plants match the page');
+  // The check's teeth: a05449d's iris, which lost presses, and each near miss is caught.
+  const was = '.iris { -webkit-animation: iris .45s cubic-bezier(.16, 1, .3, 1); animation: iris .45s cubic-bezier(.16, 1, .3, 1); }';
+  const wasFrames = '@keyframes iris { from { -webkit-clip-path: circle(0% at 50% 50%); clip-path: circle(0% at 50% 50%); }\n'
+    + '                    to { -webkit-clip-path: circle(75% at 50% 50%); clip-path: circle(75% at 50% 50%); } }';
+  for (const [what, plant] of [
+    ["a05449d's clip on the screen", (h) => h.replace(rule, was).replace(frames, wasFrames)],
+    ['a clip moved onto the cover', (h) => h.replace(frames, wasFrames)],
+    ['a -webkit- clip alone', (h) => h.replace(frames, '@-webkit-keyframes iris { from { -webkit-clip-path: circle(0%); } to { -webkit-clip-path: circle(75%); } }')],
+    ['a clip-path transition on the screen', (h) => h.replace(rule, `${rule}\n  .iris { transition: clip-path .45s; }`)],
+    ['the screen faded', (h) => h.replace(rule, `${rule}\n  .iris { opacity: 1; }`)],
+    ['a cover that takes presses', (h) => h.replace(cover, cover.replace(' pointer-events: none;', ''))],
+  ]) assert.notDeepStrictEqual(irisFaults(plant(html)), [], what);
+  assert.deepStrictEqual(irisFaults(html), []);
+  // One cover per menu screen, after its content so it paints over it; none on Play.
+  const ink = '<svg class="ink" aria-hidden="true"><circle cx="50%" cy="50%" r="75%"/></svg>';
+  const { MENUS } = require('../src/page.js'); // every screen an iris can open on
+  for (const name of [...MENUS, 'play']) {
+    const at = html.search(new RegExp(`<section[^>]* data-screen="${name}"`));
+    assert.ok(at >= 0, name);
+    const section = html.slice(at, html.indexOf('</section>', at));
+    assert.strictEqual(section.split(ink).length - 1, name === 'play' ? 0 : 1, name);
+    if (name !== 'play') assert.ok(section.trimEnd().endsWith(ink), `${name}: the cover comes last`);
+  }
+  assert.strictEqual(html.split('class="ink"').length - 1, MENUS.length);
 });
 
 // The direct children of the element whose opening tag starts at `at`, as their opening tags, plus
