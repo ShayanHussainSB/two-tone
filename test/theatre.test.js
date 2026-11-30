@@ -48,9 +48,10 @@ function page({ store = fullTables(), extra = {}, reduce = false, coarse = false
   const listeners = {}; // window's: type -> [fn]
   const inputs = []; // the input each game step was given
   const games = []; // each state createGame made
-  const calls = []; // [name, args, fillStyle, font] for each fillRect, fillText and clip in the last frame drawn
+  const calls = []; // [name, args, fillStyle, font] for each fillRect, fillText and clip in the last frame drawn; ellipse: its composite
   const ctx = new Proxy({}, {
-    get: (t, k) => (['fillRect', 'fillText', 'clip'].includes(k) ? (...a) => calls.push([k, a, t.fillStyle, t.font]) : k in t ? t[k] : () => {}),
+    get: (t, k) => (['fillRect', 'fillText', 'clip'].includes(k) ? (...a) => calls.push([k, a, t.fillStyle, t.font])
+      : k === 'ellipse' ? (...a) => calls.push([k, a, t.globalCompositeOperation]) : k in t ? t[k] : () => {}),
   });
   const ids = {
     game: el('canvas', { width: 800, height: 240, clientWidth: WIDTH, getContext: () => ctx }),
@@ -115,6 +116,7 @@ function page({ store = fullTables(), extra = {}, reduce = false, coarse = false
       return os;
     },
     scrollTo() {},
+    getComputedStyle: () => ({ borderTopLeftRadius: '0px' }), // square corners: no cut, unless a test says otherwise
     addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
   };
   Object.assign(win, extra);
@@ -932,4 +934,21 @@ test('on a phone in portrait the game-over card lies over the pads, out of the f
   const block = html.slice(media, last.index);
   assert.match(block, /^@media \(pointer: coarse\) and \(orientation: portrait\) \{/);
   assert.doesNotMatch(block, /\n  \}/, 'still inside that block');
+});
+
+test('the canvas cuts the lit screen\'s rounded corners out of its picture, and none where the screen is square', () => {
+  // The screen 1000x300 CSS px for an 800x240 canvas: 22px / 14px is 17.6 x 11.2 canvas pixels.
+  for (const [radius, want] of [['22px 14px', [17.6, 11.2]], ['0px', null]]) {
+    const p = page({ extra: { getComputedStyle: (el) => { assert.strictEqual(el, p.ids.screen); return { borderTopLeftRadius: radius }; } } });
+    Object.assign(p.ids.game, { clientWidth: 1000, clientHeight: 300 });
+    p.start('rush');
+    p.frame();
+    const cuts = p.calls.filter(([k]) => k === 'ellipse').map(([, a, op]) => [...a.slice(0, 4).map((v) => Math.round(v * 10) / 10), op]);
+    if (!want) { assert.deepStrictEqual(cuts, [], `${radius}: no cut`); continue; }
+    const [rx, ry] = want;
+    assert.deepStrictEqual(cuts, [[rx, ry], [800 - rx, ry], [800 - rx, 240 - ry], [rx, 240 - ry]]
+      .map(([cx, cy]) => [Math.round(cx * 10) / 10, Math.round(cy * 10) / 10, rx, ry, 'destination-out']), 'one quarter ellipse at each corner');
+    p.frame();
+    assert.strictEqual(p.calls.filter(([k]) => k === 'ellipse').length, 4, 'every frame');
+  }
 });

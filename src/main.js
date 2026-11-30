@@ -423,6 +423,7 @@
       panel(canvas.width - 172, 8, 164, 28);
       text(`HI ${pad(game.best[state.mode])}  ${pad(state.score)}`, canvas.width - 16, 28, 16, 'right', 'bold');
     }
+    cutCorners();
   }
 
   // The page-type score on a phone, written only when it changes.
@@ -433,6 +434,35 @@
     tallied = `${state.score} ${best}`;
     scoreText.textContent = P.number(state.score);
     bestText.textContent = P.number(best);
+  }
+
+  // The lit screen's rounded corners (its border-radius), cut out of the picture so the page around
+  // shows through. The page doesn't clip the canvas: an elliptical clip costs a mask layer that a
+  // software compositor redraws every frame.
+  let corners = null; // [rx, ry] in canvas pixels; null until measured on a shown canvas
+  addEventListener('resize', () => { corners = null; });
+  function cutCorners() {
+    if (!corners) {
+      if (!canvas.clientWidth) return;
+      const [x, y = x] = getComputedStyle(surface).borderTopLeftRadius.split(' ').map(parseFloat);
+      corners = [x * canvas.width / canvas.clientWidth, y * canvas.height / canvas.clientHeight];
+    }
+    const [rx, ry] = corners;
+    if (!rx || !ry) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.beginPath();
+    // each corner: from the canvas's corner point, along the quarter ellipse, and back
+    for (const [px, py, cx, cy, from] of [[0, 0, rx, ry, Math.PI], [w, 0, w - rx, ry, -Math.PI / 2],
+      [w, h, w - rx, h - ry, 0], [0, h, rx, h - ry, Math.PI / 2]]) {
+      ctx.moveTo(px, py);
+      ctx.ellipse(cx, cy, rx, ry, 0, from, from + Math.PI / 2);
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.restore();
   }
 
   let last = performance.now();

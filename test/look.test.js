@@ -242,3 +242,43 @@ test('while a run is live nothing sits over the canvas: Sound is on the title, o
   assert.strictEqual(html.match(/id="mute"/g).length, 1);
   assert.ok(html.indexOf('id="mute"') < play, 'Sound is on the title page');
 });
+
+// The lit screen's rounded corners are cut by the canvas itself (src/main.js), never clipped by the page.
+// An overflow clip, a clip-path or a mask on the canvas or its wrapper, or a border-radius on the canvas,
+// clips the canvas to an ellipse: Chromium draws that through a mask layer, and its software compositor
+// redraws it every frame (task 24: about 10 ms of each frame at 1280x800, against 1 ms without).
+function canvasClips(html) {
+  const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const found = [];
+  for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    for (const sel of selectors.split(',')) {
+      const subject = sel.trim().split(/[\s>+~]+/).pop();
+      const canvas = /^(#game|canvas)([:.[#]|$)/.test(subject);
+      if (!canvas && !/^(\.screen|#screen)([:.[#]|$)/.test(subject)) continue;
+      if (/(^|[^-\w])overflow(-[xy])?\s*:\s*(hidden|clip|auto|scroll)/.test(body)) found.push(`${subject}: overflow`);
+      if (/(^|[^-\w])(-webkit-)?(clip-path|mask)(-[a-z]+)?\s*:/.test(body)) found.push(`${subject}: clip-path or mask`);
+      const radius = body.match(/(^|[^-\w])border-[a-z-]*radius\s*:\s*([^;]+)/);
+      if (canvas && radius && !/^0(px)?$/.test(radius[2].trim())) found.push(`${subject}: border-radius`);
+    }
+  }
+  return found;
+}
+
+test('the lit screen is rounded at laptop width with no clip on the canvas: the canvas cuts its own corners', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const rule = '.screen { background: var(--paper); border-radius: 22px / 14px; outline: 1px solid var(--paper); outline-offset: 6px;';
+  assert.ok(html.includes(rule), 'the plants match the page');
+  // The check's teeth: the clip as it was (the line before task 24), and the other ways to round the canvas.
+  for (const [bad, name] of [
+    [rule.replace('outline: 1px', 'overflow: hidden; outline: 1px'), '.screen: overflow'],
+    [rule.replace('{', '{ -webkit-clip-path: inset(0 round 22px / 14px); clip-path: inset(0 round 22px / 14px);'), '.screen: clip-path or mask'],
+    [`${rule}\n.screen:focus { overflow: clip; }`, '.screen:focus: overflow'],
+    ['#game { display: block; border-radius: inherit; }', '#game: border-radius'],
+    ['.stage canvas { -webkit-mask-image: none; }', 'canvas: clip-path or mask'],
+  ]) assert.deepStrictEqual(canvasClips(html.replace(rule, bad)).slice(0, 1), [name], bad);
+  assert.deepStrictEqual(canvasClips(`<style>${rule} }\n.screens { overflow: hidden; } #game { border-radius: 0; }\n</style>`), [], 'look-alikes pass');
+
+  assert.deepStrictEqual(canvasClips(html), []);
+  assert.match(html, /\.screen \{[^}]*border-radius: 22px \/ 14px;/, 'rounded at laptop width');
+  assert.match(html, /@media \(max-width: 699px\) \{[^@]*\.screen \{ border-radius: 0; outline: 0; \}/, 'square under 700 px');
+});
