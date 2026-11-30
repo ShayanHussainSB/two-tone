@@ -289,6 +289,37 @@ test('a late jump can\'t skip the card: the guard is timed from the press, not t
   }
 });
 
+// The first call of page.js's `name` takes `ms` on the fake clock, as the first toLocaleString('en-GB')
+// after a page load can in a browser.
+function slowFirst(p, name, ms = 150) {
+  const P = p.win.TwoTonePage, fn = P[name];
+  let first = true;
+  P[name] = (...a) => { if (first) { first = false; p.wait(ms); } return fn(...a); };
+}
+
+test('the guard runs from when the card is up: a slow first game over takes nothing off it', () => {
+  for (const how of ['Space', 'ArrowUp', 'tap', 'button']) {
+    const p = page();
+    slowFirst(p, 'number'); // the card's score, inside onOver
+    p.start('normal');
+    p.die(); // returns as onOver does: nothing after it moves the clock
+    const before = p.games.length;
+    const press = () => {
+      if (how === 'tap') p.touch(10);
+      else if (how === 'button') { p.ids.retry.on.pointerdown.fn({}); p.ids.retry.click(1); }
+      else p.key(how);
+    };
+    p.wait(300);
+    press();
+    assert.strictEqual(p.games.length, before, `${how} 0.3 s after the card is up does nothing`);
+    assert.strictEqual(p.ids.over.hidden, false, `${how}: the card stays`);
+    p.wait(110);
+    press();
+    assert.strictEqual(p.games.length, before + 1, `${how} 0.41 s after runs again, once`);
+    assert.strictEqual(p.ids.over.hidden, true);
+  }
+});
+
 test('a press on Retry begun inside the guard that slides off leaves nothing behind: Enter after the guard retries', () => {
   const p = page();
   p.start('normal');
@@ -584,6 +615,26 @@ test('a run that makes its table holds 0.4 s on the stopped run, then opens the 
   p.key('Escape');
   p.all['[data-go]'][1].click();
   assert.doesNotMatch(p.ids['top-normal'].innerHTML, /class="new"/);
+});
+
+test('a slow first game over takes nothing off the hold before the initials either', () => {
+  for (const how of ['Space', 'ArrowUp', 'tap']) {
+    const p = page({ store: { 'vector-runner.high': '3' } });
+    slowFirst(p, 'today'); // the row's date, inside onOver, before the hold starts
+    p.start('normal');
+    p.die();
+    const made = p.games.length;
+    const press = () => (how === 'tap' ? p.touch(10) : p.key(how));
+    p.wait(300);
+    press();
+    assert.deepStrictEqual(p.shown, ['play'], `${how} 0.3 s after: still holding`);
+    assert.strictEqual(p.games.length, made, `${how} 0.3 s after starts nothing`);
+    p.wait(110);
+    assert.deepStrictEqual(p.shown, ['initials'], 'the initials open after the guard');
+    press();
+    assert.deepStrictEqual(p.shown, ['initials'], `${how} 0.41 s after: no retry from the initials screen`);
+    assert.strictEqual(p.games.length, made);
+  }
 });
 
 test('the up and down buttons step their own letter, with wrap', () => {

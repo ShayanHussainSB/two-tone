@@ -411,6 +411,7 @@
         end(now);
         phase = 'over';
         if (game.onOver) game.onOver(state);
+        overAt = performance.now(); // the guard runs from when the card is up, not from the hit frame's start
       }
     }
     last = now;
