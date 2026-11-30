@@ -55,10 +55,10 @@ test('the page is named Two-Tone, the concept the owner chose', () => {
   const root = path.join(__dirname, '..');
   assert.match(fs.readFileSync(path.join(root, '../../docs/concepts/README.md'), 'utf8'), /## Chosen\s+\*\*Two-Tone\.\*\*/);
   assert.match(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), /<title>Two-Tone<\/title>/);
-  assert.match(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), /<h1 class="mark"[^>]*>Two-Tone<\/h1>/, 'on the title card');
+  assert.match(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), /<h1 class="mark"[^>]*>Two-Tone: [^<]+<\/h1>/, 'on the front of the sleeve');
 });
 
-// The one allowance: the SVG namespace in the sprocket strips' data URI, a name that is never fetched.
+// The one allowance: the SVG namespace, a name that is never fetched.
 const SVG_NS = 'http://www.w3.org/2000/svg';
 test('the page and its scripts name no outside address and fetch nothing', () => {
   const root = path.join(__dirname, '..');
@@ -79,11 +79,11 @@ test('the page and its scripts name no outside address and fetch nothing', () =>
 test('the bundled fonts carry their licence: both copyright lines and the SIL OFL 1.1', () => {
   const root = path.join(__dirname, '..');
   const ofl = fs.readFileSync(path.join(root, 'fonts/OFL.txt'), 'utf8');
-  assert.match(ofl, /Copyright \(c\) 2010 by Sorkin Type Co with Reserved Font Name Limelight\./);
-  assert.match(ofl, /Copyright 2012 The Libre Baskerville Project Authors/);
+  assert.match(ofl, /Copyright 2023 The Bungee Project Authors/);
+  assert.match(ofl, /Copyright 2020 The Archivo Project Authors/);
   assert.match(ofl, /SIL OPEN FONT LICENSE Version 1\.1 - 26 February 2007/);
   assert.match(ofl, /OTHER DEALINGS IN THE FONT SOFTWARE\.\n$/, 'to its last line');
-  for (const f of ['limelight-400-latin.woff2', 'libre-baskerville-latin.woff2']) {
+  for (const f of ['bungee-400-latin.woff2', 'archivo-latin.woff2']) {
     assert.strictEqual(fs.readFileSync(path.join(root, 'fonts', f)).toString('latin1', 0, 4), 'wOF2', f);
   }
 });
@@ -166,7 +166,7 @@ test('index.html uses no CSS newer than Safari 15.0', () => {
   assert.deepStrictEqual(cssNewerThanSafari15(fs.readFileSync(path.join(__dirname, '..', 'src/diagrams.js'), 'utf8') + drawn), []);
 });
 
-test('the page is ink and paper only; just the shimmer and the house lights pass through grey', () => {
+test('the page is ink and paper only: no grey, no fade', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   for (const [hex] of html.matchAll(/(#|%23)[0-9a-f]{3,8}\b/gi)) assert.match(hex, /^(#|%23)(000|fff)$/i, hex);
   // The How to play diagrams take their ink and paper from the page's classes: no colour of their own.
@@ -175,20 +175,11 @@ test('the page is ink and paper only; just the shimmer and the house lights pass
   assert.doesNotMatch('<rect class="gate hatched" fill="url(#dg-hatch)"/>', colour, 'the hatch pattern passes');
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src/diagrams.js'), 'utf8'), colour);
   assert.doesNotMatch(html, /\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|\b(gr[ae]y|silver|gainsboro|whitesmoke)\b/i);
-  const shimmer = html.match(/@keyframes shimmer \{([^\n]*)\}\n/)[1];
-  const lights = html.match(/@keyframes lights \{([^\n]*)\}\n/)[1];
-  const rest = html.replace(shimmer, '').replace(lights, '');
-  for (const [, v] of rest.matchAll(/opacity:\s*([\d.]+)/g)) assert.ok(v === '0' || v === '1', `opacity ${v} outside the two fades`);
-  const stops = [...shimmer.matchAll(/opacity:\s*([\d.]+)/g)].map((m) => Number(m[1]));
-  assert.ok(stops.every((o) => o > 0.96), `the shimmer stays under 4%: ${stops}`);
-  const [, secs] = html.match(/animation: shimmer ([\d.]+)s steps\(1, end\) infinite/);
-  assert.ok(stops.length / Number(secs) <= 3, `at most 3 changes a second: ${stops.length} in ${secs} s`);
-  const iris = html.match(/animation: iris ([\d.]+)s/);
-  assert.ok(Number(iris[1]) <= 0.5, 'the iris takes at most 0.5 s');
-  assert.match(html, /\.lights \.house \{ animation: lights \.3s ease-out both; \}/, 'the house lights fade in 0.3 s');
-  assert.match(html, /\[data-motion="reduced"\] \.ink \{ display: none; \}/, 'no iris cover under reduced motion');
-  assert.match(html, /\[data-motion="reduced"\] \.card \{ animation: none; \}/);
-  assert.match(html, /\[data-motion="reduced"\] \.house \{ display: none; \}/);
+  for (const [, v] of html.matchAll(/opacity:\s*([\d.]+)/g)) assert.ok(v === '0' || v === '1', `opacity ${v}`);
+  const pull = html.match(/animation: pull ([\d.]+)s/);
+  assert.ok(Number(pull[1]) <= 0.5, 'the pull takes at most 0.5 s');
+  assert.match(html, /\[data-motion="reduced"\] \.ink \{ display: none; \}/, 'no cover under reduced motion');
+  assert.match(html, /\[data-motion="reduced"\] \.spin \{ animation: none; \}/, 'the record holds still under reduced motion');
 });
 
 // What would let the iris swallow presses (task 25): while a clip-path animates on a screen,
@@ -202,7 +193,7 @@ function irisFaults(html) {
   const rules = [...css.replace(keyframes, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => [m[1].trim(), m[2]]);
   for (const [sel, body] of rules) {
     if (/transition[^;]*clip-path/.test(body)) faults.push(`${sel}: a clip-path transition`);
-    if (/animation(-name)?\s*:[^;]*\biris\b/.test(body) && sel !== '.iris .ink circle') faults.push(`${sel}: the iris runs off its cover`);
+    if (/animation(-name)?\s*:[^;]*\bpull\b/.test(body) && sel !== '.iris .ink') faults.push(`${sel}: the pull runs off its cover`);
     if (/\.iris$/.test(sel) && /clip|transform|opacity|animation/.test(body)) faults.push(`${sel}: the screen itself changes in the iris`);
   }
   const cover = rules.find(([sel]) => sel === '.ink');
@@ -210,28 +201,26 @@ function irisFaults(html) {
   return faults;
 }
 
-test('the iris is ink on a cover that presses go through, never a running clip on the screen', () => {
+test('the pull is a paper cover that presses go through, never a running clip on the screen', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const rule = '.iris .ink circle { animation: iris .45s cubic-bezier(.16, 1, .3, 1); }';
-  const frames = '@keyframes iris { from { stroke-width: 150%; } to { stroke-width: 0%; } }';
+  const rule = '.iris .ink { animation: pull .45s cubic-bezier(.16, 1, .3, 1); }';
+  const frames = '@keyframes pull { from { transform: scaleX(1); } to { transform: scaleX(0); } }';
   const cover = '.ink { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }';
   assert.ok(html.includes(rule) && html.includes(frames) && html.includes(cover), 'the plants match the page');
-  // The check's teeth: a05449d's iris, which lost presses, and each near miss is caught.
-  const was = '.iris { -webkit-animation: iris .45s cubic-bezier(.16, 1, .3, 1); animation: iris .45s cubic-bezier(.16, 1, .3, 1); }';
-  const wasFrames = '@keyframes iris { from { -webkit-clip-path: circle(0% at 50% 50%); clip-path: circle(0% at 50% 50%); }\n'
-    + '                    to { -webkit-clip-path: circle(75% at 50% 50%); clip-path: circle(75% at 50% 50%); } }';
+  // The check's teeth: a05449d's clip on the screen, which lost presses, and each near miss is caught.
+  const clip = '@keyframes pull { from { -webkit-clip-path: inset(0 100% 0 0); clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }';
   for (const [what, plant] of [
-    ["a05449d's clip on the screen", (h) => h.replace(rule, was).replace(frames, wasFrames)],
-    ['a clip moved onto the cover', (h) => h.replace(frames, wasFrames)],
-    ['a -webkit- clip alone', (h) => h.replace(frames, '@-webkit-keyframes iris { from { -webkit-clip-path: circle(0%); } to { -webkit-clip-path: circle(75%); } }')],
+    ['a clip on the screen', (h) => h.replace(rule, '.iris { animation: pull .45s; }').replace(frames, clip)],
+    ['a clip moved onto the cover', (h) => h.replace(frames, clip)],
+    ['a -webkit- clip alone', (h) => h.replace(frames, '@-webkit-keyframes pull { from { -webkit-clip-path: inset(0 100% 0 0); } to { -webkit-clip-path: inset(0); } }')],
     ['a clip-path transition on the screen', (h) => h.replace(rule, `${rule}\n  .iris { transition: clip-path .45s; }`)],
     ['the screen faded', (h) => h.replace(rule, `${rule}\n  .iris { opacity: 1; }`)],
     ['a cover that takes presses', (h) => h.replace(cover, cover.replace(' pointer-events: none;', ''))],
   ]) assert.notDeepStrictEqual(irisFaults(plant(html)), [], what);
   assert.deepStrictEqual(irisFaults(html), []);
   // One cover per menu screen, after its content so it paints over it; none on Play.
-  const ink = '<svg class="ink" aria-hidden="true"><circle cx="50%" cy="50%" r="75%"/></svg>';
-  const { MENUS } = require('../src/page.js'); // every screen an iris can open on
+  const ink = '<div class="ink" aria-hidden="true"></div>';
+  const { MENUS } = require('../src/page.js'); // every screen the pull can open on
   for (const name of [...MENUS, 'play']) {
     const at = html.search(new RegExp(`<section[^>]* data-screen="${name}"`));
     assert.ok(at >= 0, name);
@@ -325,21 +314,17 @@ function canvasClips(html) {
   return found;
 }
 
-test('the lit screen is rounded at laptop width with no clip on the canvas: the canvas cuts its own corners', () => {
+test('the window is square with no clip on the canvas', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const rule = '.screen { background: var(--paper); border-radius: 22px / 14px; outline: 1px solid var(--paper); outline-offset: 6px;';
+  const rule = '.screen { background: var(--paper); border-radius: 0;';
   assert.ok(html.includes(rule), 'the plants match the page');
-  // The check's teeth: the clip as it was (the line before task 24), and the other ways to round the canvas.
+  // The check's teeth: the ways to clip or round the canvas are each caught.
   for (const [bad, name] of [
-    [rule.replace('outline: 1px', 'overflow: hidden; outline: 1px'), '.screen: overflow'],
+    [rule.replace('border-radius: 0;', 'border-radius: 0; overflow: hidden;'), '.screen: overflow'],
     [rule.replace('{', '{ -webkit-clip-path: inset(0 round 22px / 14px); clip-path: inset(0 round 22px / 14px);'), '.screen: clip-path or mask'],
     [`${rule}\n.screen:focus { overflow: clip; }`, '.screen:focus: overflow'],
     ['#game { display: block; border-radius: inherit; }', '#game: border-radius'],
     ['.stage canvas { -webkit-mask-image: none; }', 'canvas: clip-path or mask'],
   ]) assert.deepStrictEqual(canvasClips(html.replace(rule, bad)).slice(0, 1), [name], bad);
-  assert.deepStrictEqual(canvasClips(`<style>${rule} }\n.screens { overflow: hidden; } #game { border-radius: 0; }\n</style>`), [], 'look-alikes pass');
-
   assert.deepStrictEqual(canvasClips(html), []);
-  assert.match(html, /\.screen \{[^}]*border-radius: 22px \/ 14px;/, 'rounded at laptop width');
-  assert.match(html, /@media \(max-width: 699px\) \{[^@]*\.screen \{ border-radius: 0; outline: 0; \}/, 'square under 700 px');
 });

@@ -167,13 +167,13 @@ test('the combo shows +10 x1, +20 x2 and +30 x3, as the game\'s flick draws them
 test('six scenes, each a picture with a role and a label, a title and a caption; no figure is written twice', () => {
   const D = make(G);
   const html = read('index.html');
-  const items = [...html.matchAll(/<li><div class="dg" data-diagram="(\w+)"><\/div><h2>([^<]+)<\/h2><p>([^<]+)<\/p>/g)];
-  assert.deepStrictEqual(items.map((m) => m[1]), KINDS);
+  const items = [...html.matchAll(/<li><span class="no">[AB][1-3]<\/span><h2>([^<]+)<\/h2><div class="dg" data-diagram="(\w+)"><\/div><p>([^<]+)<\/p>/g)];
+  assert.deepStrictEqual(items.map((m) => m[2]), KINDS);
   for (const kind of KINDS) assert.match(D.svg(kind), /^<svg viewBox="0 0 240 120" role="img" aria-label="[^"<]{10,}"><\/svg>$/, kind);
-  assert.match(html, /<p class="when"><span>Ink Rush: from the start<\/span><span>Normal: after <span data-unlock><\/span> seconds<\/span><\/p>/);
+  assert.match(html, /<p class="when"><span>Side B: from the start<\/span><span>Side A: after <span data-unlock><\/span> seconds<\/span><\/p>/);
   // The figures come from game.js only: the page names no bonus, multiplier or unlock time.
   const howto = html.slice(html.indexOf('<section data-screen="howto"'), html.indexOf('<section data-screen="scores"'));
-  assert.doesNotMatch(howto.replace(/<[^>]*>/g, ''), /\d/, 'How to play has no figure of its own');
+  assert.doesNotMatch(howto.replace(/<span class="no">[AB][1-3]<\/span>/g, '').replace(/<[^>]*>/g, ''), /\d/, 'How to play has no figure of its own (its track numbers aside)');
   const src = read('src/diagrams.js');
   for (const [k, v] of Object.entries({ FLICKER_HOLD: G.FLICKER_HOLD, FLICKER_SETTLE: G.FLICKER_SETTLE, SPLASH: G.SPLASH, CLOSE_TIME: G.CLOSE_TIME })) {
     assert.ok(!new RegExp(`[^\\d.]${String(v).replace('.', '\\.')}(?!\\d)`).test(src.replace(/^\s*\/\/.*$/gm, '')), `diagrams.js copies ${k} (${v})`);

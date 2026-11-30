@@ -64,7 +64,7 @@ test('the house lights fade as a run starts from a menu, not on a retry, and not
 });
 
 test('reels and scores read as the page shows them', () => {
-  assert.deepStrictEqual(P.REELS, { normal: 'Reel one · Normal', rush: 'Reel two · Ink Rush' });
+  assert.deepStrictEqual(P.REELS, { normal: 'Side A · Normal', rush: 'Side B · Ink Rush' });
   assert.strictEqual(P.number(1312), '1,312');
   assert.strictEqual(P.number(0), '0');
 });
@@ -221,16 +221,17 @@ test('dates are the device\'s local day, kept as YYYY-MM-DD and shown as "29 Nov
   assert.deepStrictEqual([1, 2, 3, 4, 10].map(P.ordinal), ['1st', '2nd', '3rd', '4th', '10th']);
 });
 
-test('The Cast\'s rows: place, initials, score and date in <time>; a carried-over row reads "no date"; the new row is marked', () => {
-  const html = P.castRows([row('KAI', 2184, '2026-11-27'), { initials: '---', score: 900, date: null }], 2);
+test('The Back cover\'s rows: place as a track (A1, B1), initials, score and date in <time>; a carried-over row reads "no date"; the new row is marked', () => {
+  const html = P.castRows([row('KAI', 2184, '2026-11-27'), { initials: '---', score: 900, date: null }], 2, 'normal');
   assert.strictEqual(html,
-    '<tr><th scope="row">1st</th><td class="who"><span>KAI</span></td><td class="score">2,184</td>' +
+    '<tr><th scope="row">A1</th><td class="who"><span>KAI</span></td><td class="score">2,184</td>' +
     '<td class="date"><time datetime="2026-11-27">27 Nov</time></td></tr>' +
-    '<tr class="new"><th scope="row">2nd</th><td class="who"><span><i aria-hidden="true">–&#8202;–&#8202;–</i><i class="sr">no initials</i></span></td><td class="score">900</td>' +
+    '<tr class="new"><th scope="row">A2</th><td class="who"><span><i aria-hidden="true">–&#8202;–&#8202;–</i><i class="sr">no initials</i></span></td><td class="score">900</td>' +
     '<td class="date"><span class="sr">no date</span></td></tr>');
-  assert.match(P.castRows([]), /<td class="empty" colspan="4">No one has made this reel yet/, 'an empty table says so');
+  assert.match(P.castRows([]), /<td class="empty" colspan="4">No one has played this side yet/, 'an empty table says so');
   assert.strictEqual(P.statsLine({ runs: 214, bestCombo: 7, gates: 3180 }),
-    '<span><b>214</b> runs played</span><span><b>×7</b> best combo</span><span><b>3,180</b> gates passed</span>');
+    '<span>Runs played<b>214</b></span><span>Best combo<b>×7</b></span><span>Gates passed<b>3,180</b></span>');
+  assert.match(P.castRows([row('ZOE', 3412, '2026-11-28')], 0, 'rush'), /^<tr><th scope="row">B1<\/th>/, 'Side B counts B1 to B10');
 });
 
 test('The Cast opens on the mode just played, else the last mode played, else Normal', () => {

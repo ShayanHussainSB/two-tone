@@ -212,7 +212,7 @@ test('Space on a focused button presses the button, and only that', () => {
 });
 
 test('each reel starts its own mode, and the bar names it', () => {
-  for (const [mode, reel] of [['normal', 'Reel one · Normal'], ['rush', 'Reel two · Ink Rush']]) {
+  for (const [mode, reel] of [['normal', 'Side A · Normal'], ['rush', 'Side B · Ink Rush']]) {
     const p = page();
     p.start(mode);
     assert.strictEqual(p.state.mode, mode);
@@ -481,7 +481,7 @@ test('with storage blocked, every screen works, both reels play, and scores last
     p.all['[data-go]'][1].click();
     assert.deepStrictEqual(p.shown, ['scores']);
     assert.strictEqual(p.ids['cast-note'].hidden, false, 'a line says this browser isn\'t keeping scores');
-    assert.match(p.ids['top-' + mode].innerHTML, /No one has made this reel yet/);
+    assert.match(p.ids['top-' + mode].innerHTML, /No one has played this side yet/);
     p.key('Escape');
     p.start(mode);
     assert.strictEqual(p.state.mode, mode);
@@ -493,8 +493,8 @@ test('with storage blocked, every screen works, both reels play, and scores last
     p.type('z');
     p.type('Enter');
     assert.deepStrictEqual(p.shown, ['scores']);
-    assert.match(p.ids['top-' + mode].innerHTML, new RegExp(`<tr class="new"><th scope="row">1st</th><td class="who"><span>ZAA</span></td><td class="score">${score}<`));
-    assert.match(p.ids['stats-' + mode].innerHTML, /<b>1<\/b> run played/);
+    assert.match(p.ids['top-' + mode].innerHTML, new RegExp(`<tr class="new"><th scope="row">${mode === 'rush' ? 'B' : 'A'}1</th><td class="who"><span>ZAA</span></td><td class="score">${score}<`));
+    assert.match(p.ids['stats-' + mode].innerHTML, /Runs played<b>1<\/b>/);
     p.key('Escape');
     p.start(mode);
     p.die();
@@ -666,10 +666,10 @@ test('a run that makes its table holds 0.4 s on the stopped run, then opens the 
   assert.strictEqual(p.ids.cast.dataset.mode, 'normal', 'on the mode just played');
   // The table, the stats and the old key.
   assert.deepStrictEqual(p.table('normal'), [{ initials: 'JLJ', score: s.score, date: P.today() }, { initials: '---', score: 3, date: null }]);
-  assert.match(p.ids['top-normal'].innerHTML, new RegExp(`^<tr class="new"><th scope="row">1st</th><td class="who"><span>JLJ</span></td><td class="score">${P.number(s.score)}</td>`));
+  assert.match(p.ids['top-normal'].innerHTML, new RegExp(`^<tr class="new"><th scope="row">A1</th><td class="who"><span>JLJ</span></td><td class="score">${P.number(s.score)}</td>`));
   assert.match(p.ids['top-normal'].innerHTML, /<span class="sr">no date<\/span>/, 'the carried-over row');
   assert.deepStrictEqual(JSON.parse(p.store['vector-runner.stats.normal']), { runs: 1, bestCombo: s.bestCombo, gates: s.gatesPassed });
-  assert.match(p.ids['stats-normal'].innerHTML, /<b>1<\/b> run played/);
+  assert.match(p.ids['stats-normal'].innerHTML, /Runs played<b>1<\/b>/);
   assert.strictEqual(p.store['vector-runner.high'], String(s.score), 'the old key raised to the top');
   assert.strictEqual(p.store['vector-runner.initials'], 'JLJ');
   assert.strictEqual(p.store['vector-runner.muted'], 'false', 'kept as it was');
@@ -812,7 +812,7 @@ test('The Cast opens on the mode just played, else the last mode played; its swi
   normal.click(1);
   assert.strictEqual(p.ids.cast.dataset.mode, 'normal');
   assert.deepStrictEqual([normal.attrs['aria-pressed'], rush.attrs['aria-pressed']], ['true', 'false']);
-  assert.match(p.ids['top-normal'].innerHTML, /<th scope="row">10th<\/th>/);
+  assert.match(p.ids['top-normal'].innerHTML, /<th scope="row">A10<\/th>/);
   assert.strictEqual(p.ids['cast-note'].hidden, true);
   p.key('Escape');
   p.start('normal');

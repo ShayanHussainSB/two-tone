@@ -1,8 +1,8 @@
-Limelight: fonts/limelight-400-latin.woff2
-Copyright (c) 2010 by Sorkin Type Co with Reserved Font Name Limelight.
+Bungee: fonts/bungee-400-latin.woff2
+Copyright 2023 The Bungee Project Authors (https://github.com/djrrb/Bungee)
 
-Libre Baskerville: fonts/libre-baskerville-latin.woff2
-Copyright 2012 The Libre Baskerville Project Authors (https://github.com/impallari/Libre-Baskerville)
+Archivo: fonts/archivo-latin.woff2
+Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

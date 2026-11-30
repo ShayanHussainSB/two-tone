@@ -5,7 +5,7 @@
 
   const MOTION_KEY = 'vector-runner.motion'; // 'full' or 'reduced'; anything else means the OS's setting
   const MENUS = ['title', 'howto', 'scores', 'initials']; // every screen but Play
-  const REELS = { normal: 'Reel one · Normal', rush: 'Reel two · Ink Rush' };
+  const REELS = { normal: 'Side A · Normal', rush: 'Side B · Ink Rush' };
   const NAMES = { normal: 'Normal', rush: 'Ink Rush' };
 
   // Storage can be blocked (private windows, some browsers on file://), and even reading
@@ -165,18 +165,22 @@
   const dayLabel = (day) => `${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
   const ordinal = (n) => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 
-  // The Cast's table body. A carried-over row's '---' shows as three dashes and reads "no initials". Rows are checked on reading (letters, whole numbers and dates only), so
-  // nothing here needs escaping. fresh: the place of the row just entered, shown inverted.
-  function castRows(rows, fresh) {
-    if (!rows.length) return '<tr><td class="empty" colspan="4">No one has made this reel yet. Play it to be first.</td></tr>';
-    return rows.map((r, i) => `<tr${i + 1 === fresh ? ' class="new"' : ''}><th scope="row">${ordinal(i + 1)}</th>` +
+  // The Back cover's table body: places as tracks, A1 to A10 on Side A (Normal), B1 to B10 on Side B.
+  // A carried-over row's '---' shows as three dashes and reads "no initials". Rows are checked on
+  // reading (letters, whole numbers and dates only), so nothing here needs escaping. fresh: the place
+  // of the row just entered, shown inverted.
+  const track = (mode, place) => (mode === 'rush' ? 'B' : 'A') + place;
+  function castRows(rows, fresh, mode = 'normal') {
+    if (!rows.length) return '<tr><td class="empty" colspan="4">No one has played this side yet. Play it to be first.</td></tr>';
+    return rows.map((r, i) => `<tr${i + 1 === fresh ? ' class="new"' : ''}><th scope="row">${track(mode, i + 1)}</th>` +
       `<td class="who"><span>${r.initials === '---' ? '<i aria-hidden="true">–&#8202;–&#8202;–</i><i class="sr">no initials</i>' : r.initials}</span></td><td class="score">${number(r.score)}</td>` +
       `<td class="date">${r.date ? `<time datetime="${r.date}">${dayLabel(r.date)}</time>` : '<span class="sr">no date</span>'}</td></tr>`).join('');
   }
+  // The credits under a side's table: each figure under its name.
   function statsLine(stats) {
-    return `<span><b>${number(stats.runs)}</b> ${stats.runs === 1 ? 'run' : 'runs'} played</span>` +
-      `<span><b>×${number(stats.bestCombo)}</b> best combo</span>` +
-      `<span><b>${number(stats.gates)}</b> ${stats.gates === 1 ? 'gate' : 'gates'} passed</span>`;
+    return `<span>Runs played<b>${number(stats.runs)}</b></span>` +
+      `<span>Best combo<b>×${number(stats.bestCombo)}</b></span>` +
+      `<span>Gates passed<b>${number(stats.gates)}</b></span>`;
   }
   // The mode The Cast opens on: the one just played, else the last one kept, else Normal.
   const castMode = (played, store) => (MODES.includes(played) ? played : MODES.includes(store.get(MODE_KEY)) ? store.get(MODE_KEY) : 'normal');
@@ -185,7 +189,7 @@
     MOTION_KEY, MENUS, REELS, NAMES, MODES, ROWS, TOP_KEYS, STATS_KEYS, HIGH_KEYS, INITIALS_KEY,
     storage, readMotion, nextMotion, saveMotion, reducedMotion, motionLabel, transition, houseLights, number,
     readTable, saveTable, best, makes, insert, readStats, countRun, saveStats, readInitials, saveInitials, initialsKey,
-    today, dayLabel, ordinal, castRows, statsLine, castMode,
+    today, dayLabel, ordinal, track, castRows, statsLine, castMode,
   };
   if (typeof module !== 'undefined') module.exports = api;
   else window.TwoTonePage = api;

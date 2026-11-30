@@ -184,7 +184,7 @@
   function drawCast() {
     const mode = P.castMode(played, store);
     for (const m of P.MODES) {
-      $('top-' + m).innerHTML = P.castRows(tables[m], m === mode ? fresh : 0);
+      $('top-' + m).innerHTML = P.castRows(tables[m], m === mode ? fresh : 0, m);
       $('stats-' + m).innerHTML = P.statsLine(stats[m]);
     }
     fresh = 0;
@@ -194,6 +194,15 @@
   for (const b of castButtons) b.addEventListener('click', () => showCast(b.dataset.cast));
 
   for (const b of document.querySelectorAll('[data-start]')) b.addEventListener('click', () => game.start(b.dataset.start));
+  // The title's record turns to the side a button points at.
+  const deck = $('deck');
+  if (deck) {
+    for (const b of document.querySelectorAll('[data-start]')) {
+      const turn = () => { deck.dataset.side = b.dataset.start; };
+      b.addEventListener('mouseenter', turn);
+      b.addEventListener('focus', turn);
+    }
+  }
   for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => show(b.dataset.go));
   for (const b of document.querySelectorAll('[data-back]')) b.addEventListener('click', back);
   // Nothing within the guard after a hit, timed from the press: a tap or click lands on its release.
