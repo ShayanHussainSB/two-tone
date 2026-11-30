@@ -11,25 +11,26 @@
 
 [**Play it now**](https://two-tone-jet.vercel.app) · [How to play](#how-to-play) · [Run it locally](#run-it-locally) · [How it was built](docs/built-with-orison.md)
 
-![The Two-Tone title screen: a silent-film card with two reels to pick from](docs/screenshots/title.png)
+![The Two-Tone title screen: a record sleeve with the record sliding out, and Side A and Side B to pick from](docs/screenshots/title.png)
 
 </div>
 
 You are a blot of ink running across a sheet of paper. Rocks want a jump, like any runner. But the
 tall gates are black or white, and only your own shade passes through. So you swap: black to white,
-white to black, at speed, in the right order. It is pure black and white, no grey, framed as a
-1920s silent picture.
+white to black, at speed, in the right order. It is pure black and white, no grey, dressed as a
+record sleeve: Side A is Normal, Side B is Ink Rush.
 
 ## Features
 
 - **One new idea.** Swap your shade to pass gates; jump the rocks. Half gates, flicker gates that
   settle late, and an ink splash that punishes mashing.
-- **Two reels.** *Normal* speeds up from 360 to 780 px/s. *Ink Rush* runs at top speed from the
+- **Two sides.** *Side A, Normal* speeds up from 360 to 780 px/s. *Side B, Ink Rush* runs at top speed from the
   first frame. Each keeps its own best.
 - **Close calls and combos.** Swap within 0.25 s of a gate for a bonus that grows with each one in a
   row, up to ×4.
-- **The Cast.** A top-ten table per reel with three-letter initials, plus your runs, best combo and
-  gates passed. Kept on your device.
+- **The Back cover.** A top-ten table per side (A1 to A10, B1 to B10), plus your runs, best combo and
+  gates passed. Beat your best and you sign the sleeve with three initials, remembered for next time.
+  Kept on your device.
 - **Fair by test.** A test player clears every pattern at top speed with human limits (0.25 s to
   react, 0.15 s between presses). If a change makes a pattern unfair, the build fails.
 - **Plays anywhere.** Keyboard or touch, laptop or phone in portrait, written for Safari 15 and
@@ -40,7 +41,7 @@ white to black, at speed, in the right order. It is pure black and white, no gre
 <table>
   <tr>
     <td><img src="docs/screenshots/run.png" alt="A run in Ink Rush: the blot approaches a hatched rock, a black gate behind it"></td>
-    <td><img src="docs/screenshots/the-cast.png" alt="The Cast: a top-ten table for each reel, with initials, score and date"></td>
+    <td><img src="docs/screenshots/the-cast.png" alt="The Back cover: a top-ten table for each side, with initials, score and date"></td>
   </tr>
 </table>
 
@@ -90,7 +91,8 @@ See [docs/architecture.md](docs/architecture.md) for how the code fits together 
 
 Two-Tone was designed, built and tested by [Orison](https://orisonlabs.ai), during its alpha: a
 team of coding agents that shape, plan, build, check, play-test, review and ship work in small
-slices, each judged by agents that didn't write it. Shayan Hussain made the product calls. The story,
+slices, each judged by agents that didn't write it. Shayan Hussain made the product calls. The page's final record-sleeve look was
+applied by Claude Code, from one of the three design mocks Orison made. The story,
 with what the judges caught along the way, is in [docs/built-with-orison.md](docs/built-with-orison.md).
 
 ## Contributing
@@ -102,5 +104,5 @@ Please follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report security iss
 
 ## License
 
-[MIT](LICENSE) © 2026 Shayan Hussain. The fonts, Limelight and Libre Baskerville, are under the
+[MIT](LICENSE) © 2026 Shayan Hussain. The fonts, Bungee and Archivo, are under the
 [SIL Open Font License 1.1](apps/web/fonts/OFL.txt).

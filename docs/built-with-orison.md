@@ -45,6 +45,7 @@ this project in a custom pack: Direction and Fair.
 | 29 Nov 14:42–18:49 | round two: the fairness test player, Ink Rush, close-call combos, flicker gates, a production pass across three browsers |
 | 29 Nov 19:57 onward | the page: the theatre, The Cast high scores, phone portrait, How to play |
 | 29 Nov 20:03–30 Nov 08:00 | paused by the weekly usage limit; every agent resumed on its own |
+| 30 Nov 18:33–18:50 | the owner prefers "Side A / Side B", another of Orison's three mocks, to Silent Reel; the operator restyles the page from that mock outside Orison, asks for initials only on a new best, and sharpens the play screen |
 
 ## What the judges caught
 
@@ -79,5 +80,5 @@ health sweep about a tenth.
 
 - Built by [Orison](https://orisonlabs.ai) (alpha), with Claude Opus 5.5 and Claude Fable 5.2.
 - Directed by Shayan Hussain.
-- Fonts: [Limelight](https://fonts.google.com/specimen/Limelight) and
-  [Libre Baskerville](https://fonts.google.com/specimen/Libre+Baskerville), SIL Open Font License 1.1.
+- Fonts: [Bungee](https://fonts.google.com/specimen/Bungee) and
+  [Archivo](https://fonts.google.com/specimen/Archivo), SIL Open Font License 1.1.

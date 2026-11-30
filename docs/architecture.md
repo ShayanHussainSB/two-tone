@@ -14,7 +14,7 @@ apps/web/
   src/main.js       canvas drawing, keys and taps, Web Audio tones, the Sound button
   src/screens.js    DOM wiring: screens, focus, Esc and Back, the reels, game over, initials
   src/diagrams.js   the six looping How to play scenes, drawn with the game's own shapes
-  fonts/            Limelight and Libre Baskerville, latin subset, woff2, with their licence
+  fonts/            Bungee and Archivo, latin subset, woff2, with their licence
   test/             Node's built-in test runner; one file per area
 ```
 

@@ -34,7 +34,7 @@ yourself.
 - Keyboard: Space or Up jumps, Down swaps shade, M mutes. Touch: tap the left half to jump, the
   right half to swap.
 - Two modes: Normal, which speeds up, and Ink Rush, at top speed from the start; each keeps its own
-  best on the device. The title page starts either one: "Reel one: Normal" or "Reel two: Ink Rush".
+  best on the device. The title page starts either one: "Side A: Normal" or "Side B: Ink Rush".
 
 ## Capabilities and Constraints
 
