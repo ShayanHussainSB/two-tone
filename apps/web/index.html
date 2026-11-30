@@ -104,6 +104,37 @@
   .scene-head h1 { margin: 0; height: 72px; font: 400 64px/72px var(--marquee); white-space: nowrap; }
   .scene-head p { margin: 14px auto 0; max-width: 520px; height: calc(var(--lines) * 26px); font: italic 400 17px/26px var(--title); }
   .back { margin: 26px 0 0; text-align: center; }
+
+  /* How to play: each scene a paper diagram in the game's own ink (src/diagrams.js draws them), its
+     title and its rule under it. Set line boxes, so a font swap moves nothing. */
+  .scenes { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px 34px; width: 100%; max-width: 380px; margin: 28px 0 0; padding: 0; }
+  .scenes li { text-align: center; }
+  .scenes h2 { margin: 14px 0 0; height: 28px; font: 400 24px/28px var(--marquee); white-space: nowrap; }
+  .scenes p { margin: 6px auto 0; max-width: 290px; height: 66px; font: italic 400 15px/22px var(--title); }
+  .scenes .when { display: inline-block; max-width: none; height: auto; margin-top: 4px; padding: 4px 12px; border: 1px solid var(--paper);
+                  font: 400 15px/22px var(--title); font-style: normal; white-space: nowrap; }
+  .when > span { display: block; }
+  .dg { background: var(--paper); border-radius: 10px; padding: 8px 10px 2px; }
+  .dg svg { display: block; width: 100%; height: auto; }
+  .dg .ground { fill: none; stroke: var(--ink); stroke-width: 3; }
+  .dg .ticks, .dg .hatch, .dg .flick { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; }
+  .dg .flick { stroke-width: 2; }
+  .dg .rock { fill: var(--paper); stroke: var(--ink); stroke-width: 2.5; stroke-linejoin: round; }
+  .dg .gate.black, .dg .seam.black { fill: var(--ink); }
+  .dg .gate.white, .dg .gate.hatched { stroke: var(--ink); stroke-width: 2.5; }
+  .dg .gate.white, .dg .seam.white, .dg .paper { fill: var(--paper); }
+  .dg .blot.black .body { fill: var(--ink); stroke: var(--paper); stroke-width: 4; }
+  .dg .blot.white .body { fill: var(--paper); stroke: var(--ink); stroke-width: 4; }
+  .dg .blot.black .eye { fill: var(--paper); }
+  .dg .blot.white .eye, .dg text { fill: var(--ink); }
+  .dg .drop { fill: var(--ink); stroke: var(--paper); stroke-width: 1.2; }
+  .dg text { font: 700 14px/1 var(--title); }
+  @media (min-width: 700px) {
+    .scenes { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 760px; }
+    .dg { border-radius: 14px; }
+  }
+  /* Three across only where each diagram is drawn at its full 240 px or more, so its 14 px label is 14 px. */
+  @media (min-width: 1000px) { .scenes { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 1060px; } }
   .back .link { width: 280px; }
 
   /* The Cast: each top ten set as end credits, the initials leading dots to their scores. */
@@ -157,7 +188,7 @@
   .subtitle { margin: 26px 0 0; max-width: 560px; height: 52px; text-align: center; font: italic 400 17px/26px var(--title); }
   /* A phone (pointer: coarse): the score in page type in the bar; in portrait, thumb pads under the
      screen. Fixed cells, figures left-aligned after their word, so a changing score moves nothing. */
-  .tally, .pads, .turn { display: none; }
+  .tally, .pads, .turn, .taps { display: none; }
   .tally { flex: none; grid-template-columns: 10em 10em; height: 44px; margin: 0; font: italic 400 15px/44px var(--title); white-space: nowrap; }
   .tally b { font: normal 700 17px/44px var(--title); font-variant-numeric: tabular-nums lining-nums; }
   .pads { flex: 1 1 auto; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; min-height: 200px; padding: 18px var(--gut) 0;
@@ -165,7 +196,7 @@
   .pad { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 3px double var(--paper); border-radius: 16px; }
   .pad b { height: 36px; font: 400 32px/36px var(--marquee); }
   .pad span { height: 22px; font: italic 400 15px/22px var(--title); }
-  .turn { margin: 14px 0 0; padding: 0 var(--gut); height: 22px; text-align: center; font: italic 400 15px/22px var(--title); white-space: nowrap; }
+  .turn, .taps { margin: 14px 0 0; padding: 0 var(--gut); height: 22px; text-align: center; font: italic 400 15px/22px var(--title); white-space: nowrap; }
   /* House lights: as a run starts from a menu, the theatre around the screen fades down. */
   .house { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1; background: var(--paper); opacity: 0; pointer-events: none; }
   .lights .house { animation: lights .3s ease-out both; }
@@ -232,6 +263,11 @@
     /* the card sits under the screen, over the top of the pads, so nothing moves when it shows */
     .over { position: absolute; top: calc(100% + 18px); left: var(--gut); right: var(--gut); width: auto; margin: 0; transform: none; }
   }
+  /* A phone on its side has no pads and no key line: this line says what a tap does. */
+  @media (pointer: coarse) and (orientation: landscape) {
+    .taps { display: block; }
+    [data-screen="play"] { padding-bottom: 8px; }
+  }
 
   /* Reduced motion (the device's setting, or the page's Motion button): no iris, no shimmer, no fade. */
   [data-motion="reduced"] .ink { display: none; }
@@ -281,8 +317,16 @@
   <div class="scene-head">
     <h1 id="h-title" data-focus tabindex="-1">How to play</h1>
     <p style="--lines: 3; --phone-lines: 4">Space or Up, or a tap on the left half of the screen, jumps. Down, or a tap on the right half, swaps your shade. M turns the sound off and on.</p>
-    <p style="--lines: 3; --phone-lines: 4">Rocks want a jump. A gate lets through only its own shade. A half gate: run through in its bottom shade, or jump through in its top one.</p>
   </div>
+  <ol class="scenes">
+    <li><div class="dg" data-diagram="rock"></div><h2>A rock</h2><p>A rock wants a jump, whatever your shade.</p></li>
+    <li><div class="dg" data-diagram="gate"></div><h2>A gate</h2><p>A gate lets through only its own shade. Swap to match it.</p></li>
+    <li><div class="dg" data-diagram="half"></div><h2>A half gate</h2><p>Run through in its bottom shade, or jump through in its top one.</p></li>
+    <li><div class="dg" data-diagram="flicker"></div><h2>A flicker gate</h2><p>It hides its shade as it comes, then settles on it. Be that shade when you meet it.</p>
+      <p class="when"><span>Ink Rush: from the start</span><span>Normal: after <span data-unlock></span> seconds</span></p></li>
+    <li><div class="dg" data-diagram="splash"></div><h2>The ink splash</h2><p>Swap too late and the ink splash makes any gate a wall.</p></li>
+    <li><div class="dg" data-diagram="combo"></div><h2>A combo</h2><p>A swap just before a gate is a close call. Close calls in a row build a combo.</p></li>
+  </ol>
   <p class="back"><button class="link" type="button" data-back>Back to the title <kbd>Esc</kbd></button></p>
   <svg class="ink" aria-hidden="true"><circle cx="50%" cy="50%" r="75%"/></svg>
 </section>
@@ -373,6 +417,7 @@
     <div class="pad" id="pad-swap"><b>Swap</b><span>right thumb</span></div>
   </div>
   <p class="turn">Turn the phone on its side for a bigger view.</p>
+  <p class="taps">Tap the left half of the screen to jump, the right half to swap.</p>
   <p class="subtitle">Space or Up, or a tap on the left half, jumps. Down, or a tap on the right half, swaps your shade.</p>
 </section>
 
@@ -381,5 +426,6 @@
 <script src="src/page.js"></script>
 <script src="src/main.js"></script>
 <script src="src/screens.js"></script>
+<script src="src/diagrams.js"></script>
 </body>
 </html>

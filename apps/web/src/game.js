@@ -273,10 +273,13 @@
     return out;
   }
 
+  // The words of a close call's ink flick, as main.js and the How to play diagrams draw them.
+  const closeLabel = (mult) => `+${CLOSE_BONUS * mult} x${mult}`;
+
   const api = {
     TICK, MARK_SPAN, START_SPEED, MAX_SPEED, MODES, HALF_W, RUNNER_H, SPAWN_AHEAD, MULTI_UNLOCK, PATTERNS,
     VIEW_AHEAD, SPLASH, CLOSE_TIME, CLOSE_BONUS, COMBO_MAX, HALF_H, MILESTONE, FLICKER_SETTLE, FLICKER_HOLD,
-    createGame, step, jump, random, speedAt, placePattern, cues, shownShade, blinking,
+    createGame, step, jump, random, speedAt, placePattern, cues, shownShade, blinking, closeLabel,
   };
   if (typeof module !== 'undefined') module.exports = api;
   else window.VectorRunner = api;

@@ -63,7 +63,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 test('the page and its scripts name no outside address and fetch nothing', () => {
   const root = path.join(__dirname, '..');
   const scripts = fs.readdirSync(path.join(root, 'src')).map((f) => `src/${f}`);
-  assert.deepStrictEqual(scripts.sort(), ['src/game.js', 'src/main.js', 'src/page.js', 'src/screens.js']);
+  assert.deepStrictEqual(scripts.sort(), ['src/diagrams.js', 'src/game.js', 'src/main.js', 'src/page.js', 'src/screens.js']);
   for (const f of ['index.html', ...scripts]) {
     const src = fs.readFileSync(path.join(root, f), 'utf8').split(SVG_NS).join('');
     assert.doesNotMatch(src, /https?:|\/\/www\.|fetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon|import\s*\(|@import|url\(\s*["']?\/\//i, f);
@@ -73,7 +73,7 @@ test('the page and its scripts name no outside address and fetch nothing', () =>
     assert.match(src, /^(data:|fonts\/[\w-]+\.woff2$)/, `only data URIs and the bundled fonts: ${src.slice(0, 40)}`);
   }
   const loaded = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepStrictEqual(loaded, ['src/game.js', 'src/page.js', 'src/main.js', 'src/screens.js']);
+  assert.deepStrictEqual(loaded, ['src/game.js', 'src/page.js', 'src/main.js', 'src/screens.js', 'src/diagrams.js']);
 });
 
 test('the bundled fonts carry their licence: both copyright lines and the SIL OFL 1.1', () => {
@@ -120,7 +120,7 @@ test('src/ uses no API newer than Safari 15.0', () => {
 
   const dir = path.join(__dirname, '..', 'src');
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.js'));
-  for (const f of ['main.js', 'game.js', 'page.js', 'screens.js']) assert.ok(files.includes(f), f);
+  for (const f of ['main.js', 'game.js', 'page.js', 'screens.js', 'diagrams.js']) assert.ok(files.includes(f), f);
   for (const f of files) assert.deepStrictEqual(newerThanSafari15(fs.readFileSync(path.join(dir, f), 'utf8')), [], `src/${f}`);
 });
 
@@ -160,11 +160,20 @@ test('index.html uses no CSS newer than Safari 15.0', () => {
 
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.deepStrictEqual(cssNewerThanSafari15(html), []);
+  // The How to play diagrams' markup, as written and as drawn.
+  const D = require('../src/diagrams.js')(G);
+  const drawn = Object.keys(D.scenes).map((k) => D.svg(k) + D.frame(k, D.scenes[k].still, true) + D.frame(k, D.MEET, false)).join('');
+  assert.deepStrictEqual(cssNewerThanSafari15(fs.readFileSync(path.join(__dirname, '..', 'src/diagrams.js'), 'utf8') + drawn), []);
 });
 
 test('the page is ink and paper only; just the shimmer and the house lights pass through grey', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   for (const [hex] of html.matchAll(/(#|%23)[0-9a-f]{3,8}\b/gi)) assert.match(hex, /^(#|%23)(000|fff)$/i, hex);
+  // The How to play diagrams take their ink and paper from the page's classes: no colour of their own.
+  const colour = /#[0-9a-f]{3}\b|\b(rgba?|hsla?)\(|\b(gr[ae]y|silver)\b|opacity|fill="(?!url\(#dg-hatch\))|stroke="/i;
+  for (const bad of ['<rect fill="#888"/>', '<path stroke="black"/>', 'opacity: .5', 'rgba(0, 0, 0, .5)']) assert.match(bad, colour, bad);
+  assert.doesNotMatch('<rect class="gate hatched" fill="url(#dg-hatch)"/>', colour, 'the hatch pattern passes');
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'src/diagrams.js'), 'utf8'), colour);
   assert.doesNotMatch(html, /\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|\b(gr[ae]y|silver|gainsboro|whitesmoke)\b/i);
   const shimmer = html.match(/@keyframes shimmer \{([^\n]*)\}\n/)[1];
   const lights = html.match(/@keyframes lights \{([^\n]*)\}\n/)[1];

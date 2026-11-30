@@ -328,7 +328,7 @@
         ctx.fillStyle = INK;
         // 14 CSS px or more on a phone, where the canvas is drawn smaller than its 800 px
         const size = phone.matches && canvas.clientWidth ? Math.max(14, (14 * canvas.width) / canvas.clientWidth) : 14;
-        text(`+${G.CLOSE_BONUS * o.mult} x${o.mult}`, sx + o.w + 34, Math.max(28, size + 6), size, 'left', 'bold');
+        text(G.closeLabel(o.mult), sx + o.w + 34, Math.max(28, size + 6), size, 'left', 'bold');
       }
     }
   }
