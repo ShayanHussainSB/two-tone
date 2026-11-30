@@ -176,7 +176,7 @@
   // The shade to draw gate o in. Hits and close calls use only o.shade. The blink is the same for
   // either final shade, so it gives no hint of it. It is counted back from the settle point, so the
   // last hold is a whole FLICKER_HOLD and settling is never a short flash: a black gate changes then,
-  // and a white one just holds white longer.
+  // and a white one just holds white longer. So main.js marks the settle with a seam, for either shade.
   function shownShade(state, o) {
     if (!blinking(state, o)) return o.shade;
     return Math.floor(blinkLeft(state, o) / FLICKER_HOLD) % 2 === 0 ? 'white' : 'black';

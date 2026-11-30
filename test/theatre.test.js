@@ -493,32 +493,79 @@ test('with storage blocked, every screen works, both reels play, and scores last
 // Each full-height gate fill drawn in the last frame, for the gate at screen x sx.
 const gateFills = (p, sx) => p.calls.filter(([k, a]) => k === 'fillRect' && Math.round(a[0]) === Math.round(sx) && a[1] === 0);
 
-test('reduced motion draws a blinking flicker gate hatched, then in its final shade; full motion blinks it', () => {
-  for (const reduce of [false, true]) {
-    const p = page({ reduce });
-    p.start('normal');
-    const s = p.state;
-    s.nextSpawnX = Infinity;
-    s.obstacles.push({ kind: 'gate', shade: 'black', flicker: true, x: s.x + G.VIEW_AHEAD - 40, w: 24, h: Infinity });
-    const o = s.obstacles[0];
-    const seen = new Set();
-    let hatched = 0;
-    let settled = null;
-    for (let i = 0; i < 200; i++) {
-      p.frame();
-      const sx = 800 - G.VIEW_AHEAD + o.x - s.x;
-      const fills = gateFills(p, sx);
-      if (G.blinking(s, o)) {
-        for (const f of fills) seen.add(f[2]);
-        if (p.calls.some(([k]) => k === 'clip')) hatched++;
-      } else if (fills.length) settled = fills[0][2];
+// The settle seam drawn in the last frame for the gate at screen x sx: a 4 px rule down its middle, full height.
+const seams = (p, sx, w) => p.calls.filter(([k, a]) => k === 'fillRect' && Math.abs(a[0] - (sx + (w - 4) / 2)) < 1e-6 && a[1] === 0 && a[2] === 4 && a[3] === 200);
+// The gate's fillRects in the last frame, placed relative to its screen x sx so frames compare, and
+// the hatch's clip (the only clip with a lone gate on screen).
+const drawnGate = (p, sx, w) => JSON.stringify(p.calls.filter(([k, a]) => k === 'clip' || (a[1] === 0 && a[0] > sx - 1e-6 && a[0] < sx + w))
+  .map(([k, a, f]) => (k === 'clip' ? [k] : [k, Math.round((a[0] - sx) * 100) / 100, ...a.slice(1), f])));
+
+test('reduced motion draws a blinking flicker gate hatched, then in its final shade; full motion blinks it, then marks the settle with a seam', () => {
+  for (const shade of ['white', 'black']) {
+    for (const reduce of [false, true]) {
+      const at = `${shade} gate, ${reduce ? 'reduced' : 'full'} motion`;
+      const p = page({ reduce });
+      p.start('normal');
+      const s = p.state;
+      s.nextSpawnX = Infinity;
+      s.shade = shade; // a runner of the gate's shade, so it passes with no press
+      s.obstacles.push({ kind: 'gate', shade, flicker: true, x: s.x + G.VIEW_AHEAD - 40, w: 24, h: Infinity });
+      const o = s.obstacles[0];
+      const ink = shade === 'black' ? '#000' : '#fff';
+      const other = shade === 'black' ? '#fff' : '#000';
+      const seen = new Set();
+      let hatched = 0;
+      let settled = null;
+      let lastBlink = null;
+      let firstSettled = null;
+      let blinkFrames = 0;
+      let settledFrames = 0;
+      for (let i = 0; i < 200; i++) {
+        p.frame();
+        const sx = 800 - G.VIEW_AHEAD + o.x - s.x;
+        if (sx > 800 || sx + o.w < 0) continue; // off the canvas: not drawn
+        const fills = gateFills(p, sx);
+        const seam = seams(p, sx, o.w);
+        if (G.blinking(s, o)) {
+          blinkFrames++;
+          for (const f of fills) seen.add(f[2]);
+          if (p.calls.some(([k]) => k === 'clip')) hatched++;
+          assert.deepStrictEqual(seam, [], `${at}: no seam while blinking`);
+          lastBlink = drawnGate(p, sx, o.w);
+        } else {
+          settledFrames++;
+          if (fills.length) settled = fills[0][2];
+          if (firstSettled === null) firstSettled = drawnGate(p, sx, o.w);
+          if (reduce) assert.deepStrictEqual(seam, [], `${at}: no seam`);
+          else assert.deepStrictEqual(seam.map((c) => c[2]), [other], `${at}: the seam, in the other tone, on every settled frame`);
+        }
+      }
+      assert.ok(blinkFrames > 10 && settledFrames > 10, `${at}: blinking and settled frames seen (${blinkFrames}, ${settledFrames})`);
+      if (reduce) {
+        assert.deepStrictEqual([...seen], ['#fff'], `${at}: paper only while blinking`);
+        assert.ok(hatched > 10, `${at}: hatched`);
+      } else assert.deepStrictEqual([...seen].sort(), ['#000', '#fff'], `${at}: it blinks`);
+      assert.notStrictEqual(firstSettled, lastBlink, `${at}: the settle is a visible change`);
+      assert.strictEqual(settled, ink, `${at}: then shows its shade`);
+      assert.deepStrictEqual([s.over, s.gatesPassed], [false, 1], `${at}: the runner passes it either way: collisions are unchanged`);
     }
-    if (reduce) {
-      assert.deepStrictEqual([...seen], ['#fff'], 'paper only while blinking');
-      assert.ok(hatched > 10, 'hatched');
-    } else assert.deepStrictEqual([...seen].sort(), ['#000', '#fff'], 'it blinks');
-    assert.strictEqual(settled, '#000', 'then shows its shade');
-    assert.deepStrictEqual([s.over, s.gatesPassed], [false, 1], 'the black runner passes it either way: collisions are unchanged');
+  }
+});
+
+test('the settle seam is drawn on flicker gates only: no plain gate, no half gate', () => {
+  const p = page();
+  p.start('normal');
+  const s = p.state;
+  s.nextSpawnX = Infinity;
+  s.obstacles.push({ kind: 'gate', shade: 'white', x: s.x + 300, w: 24, h: Infinity },
+    { kind: 'half', top: 'black', bottom: 'white', x: s.x + 400, w: 24, h: 60 });
+  for (let i = 0; i < 10; i++) {
+    p.frame();
+    for (const o of s.obstacles) {
+      const sx = 800 - G.VIEW_AHEAD + o.x - s.x;
+      assert.strictEqual(gateFills(p, sx).length, 1, `the ${o.kind} is drawn`);
+      assert.deepStrictEqual(seams(p, sx, o.w), [], o.kind);
+    }
   }
 });
 

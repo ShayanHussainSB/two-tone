@@ -236,7 +236,8 @@
   }
 
   // Reduced motion (the device's setting or the page's, set on <html> by screens.js): a flicker gate
-  // is drawn hatched, not blinking, until it settles on its shade.
+  // is drawn hatched, not blinking, until it settles on its shade, and gets no settle seam: the hatch
+  // turning plain is its settle. In full motion drawObstacle draws the seam from the settle on.
   const reduced = () => document.documentElement.dataset.motion === 'reduced';
   function hatched(sx, w) {
     ctx.fillStyle = PAPER;
@@ -291,8 +292,15 @@
         if (shade === 'white') ctx.strokeRect(sx + 1.5, top + 1.5, o.w - 3, bottom - top - 3);
       };
       if (o.kind === 'gate' && reduced() && G.blinking(state, o)) hatched(sx, o.w);
-      else if (o.kind === 'gate') fill(G.shownShade(state, o), 0, GROUND_Y); // a flicker gate blinks, then settles
-      else {
+      else if (o.kind === 'gate') {
+        // A flicker gate blinks, then settles. In full motion the settle seam marks it, for either shade:
+        // a 4 px rule down the gate's middle in the other tone, from the settle on (not a pulse).
+        fill(G.shownShade(state, o), 0, GROUND_Y);
+        if (o.flicker && !reduced() && !G.blinking(state, o)) {
+          ctx.fillStyle = o.shade === 'black' ? PAPER : INK;
+          ctx.fillRect(sx + (o.w - 4) / 2, 0, 4, GROUND_Y);
+        }
+      } else {
         fill(o.top, 0, GROUND_Y - o.h);
         fill(o.bottom, GROUND_Y - o.h, GROUND_Y);
       }
