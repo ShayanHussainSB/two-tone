@@ -1,0 +1,13 @@
+{
+  "name": "@two-tone/web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The Two-Tone game and its Silent Reel page: static HTML, CSS and vanilla JavaScript, no build step.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -53,7 +53,7 @@ test('every 100 points calls for the milestone sound', () => {
 
 test('the page is named Two-Tone, the concept the owner chose', () => {
   const root = path.join(__dirname, '..');
-  assert.match(fs.readFileSync(path.join(root, 'concepts/README.md'), 'utf8'), /## Chosen\s+\*\*Two-Tone\.\*\*/);
+  assert.match(fs.readFileSync(path.join(root, '../../docs/concepts/README.md'), 'utf8'), /## Chosen\s+\*\*Two-Tone\.\*\*/);
   assert.match(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), /<title>Two-Tone<\/title>/);
   assert.match(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), /<h1 class="mark"[^>]*>Two-Tone<\/h1>/, 'on the title card');
 });

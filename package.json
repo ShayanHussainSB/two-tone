@@ -1,0 +1,17 @@
+{
+  "name": "two-tone",
+  "private": true,
+  "description": "An ink-and-paper endless runner where you pass gates by changing your own shade.",
+  "license": "MIT",
+  "repository": "github:ShayanHussainSB/two-tone",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "npm test --workspaces",
+    "dev": "npx --yes serve@14.2.4 apps/web"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
