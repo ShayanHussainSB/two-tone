@@ -1,0 +1,17 @@
+# Dependencies (none today; kept out if a tool adds them)
+node_modules/
+
+# Local deploy and editor state
+.vercel/
+.env
+.env.*
+.DS_Store
+.idea/
+.vscode/
+*.log
+
+# Agent and tool working folders
+.orison/
+.claude/
+test-results/
+playwright-report/
