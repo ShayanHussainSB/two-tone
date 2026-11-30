@@ -1,6 +1,7 @@
 // Browser side: reads the game state to draw it, feeds it keys and taps, plays its sounds, and keeps
-// each mode's best and the mute setting. No game rules here. The page (screens.js) drives it through
-// window.TwoToneGame: start(mode), retry(), stop(), and the onStart and onOver callbacks.
+// the mute setting. No game rules here. The page (screens.js) drives it through window.TwoToneGame:
+// start(mode), retry(), stop(), the onStart and onOver callbacks, and best, each mode's best for the
+// HUD, which the page keeps from its tables.
 (function () {
   'use strict';
   const G = window.VectorRunner;
@@ -13,8 +14,6 @@
   const RUNNER_X = canvas.width - G.VIEW_AHEAD; // the runner stays here on screen; the world scrolls
   const INK = '#000'; // Two-Tone is pure black and pure white, no grey
   const PAPER = '#fff';
-  // Each mode's best on the device; Normal keeps the key it had before Ink Rush, so old bests carry over.
-  const HIGH_KEYS = { normal: 'vector-runner.high', rush: 'vector-runner.high.rush' };
   const MODE_KEY = 'vector-runner.mode'; // the last mode played
   const MUTE_KEY = 'vector-runner.muted';
   const RESTART_DELAY = 400; // ms after a hit before a key restarts, so a late jump doesn't skip the score
@@ -123,12 +122,10 @@
   let phase = 'idle'; // 'idle' (off the Play screen) | 'run' | 'over'
   const saved = load(MODE_KEY);
   let state = G.createGame(Date.now(), G.MODES.includes(saved) ? saved : 'normal');
-  const highs = {};
-  for (const m of G.MODES) highs[m] = Number(load(HIGH_KEYS[m])) || 0;
   let overAt = 0;
   let input = { jump: false, swap: false };
 
-  const game = { start, retry, stop, onStart: null, onOver: null };
+  const game = { start, retry, stop, onStart: null, onOver: null, best: { normal: 0, rush: 0 }, GUARD: RESTART_DELAY };
   window.TwoToneGame = game;
 
   function begin(mode) {
@@ -140,14 +137,10 @@
     if (game.onStart) game.onStart(state.mode);
   }
 
-  // A run ends by a hit, or by leaving Play mid-run; either way it is scored.
+  // A run ends by a hit, or by leaving Play mid-run; either way the page scores it.
   function end(now) {
     state.over = true;
     overAt = now;
-    if (state.score > highs[state.mode]) {
-      highs[state.mode] = state.score;
-      save(HIGH_KEYS[state.mode], state.score);
-    }
   }
 
   function start(mode) {
@@ -163,10 +156,13 @@
     return true;
   }
 
-  // Off the Play screen: a run under way ends and is scored, and keys and taps go back to the page.
+  // Off the Play screen: keys and taps go back to the page. Returns the state of a run this ended,
+  // for the page to score, or null when no run was under way.
   function stop() {
-    if (phase === 'run') end(performance.now());
+    const ran = phase === 'run';
+    if (ran) end(performance.now());
     phase = 'idle';
+    return ran ? state : null;
   }
 
   // Controls the page's keys belong to: Space presses a focused button, and a text field types M.
@@ -176,7 +172,7 @@
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; // browser and system shortcuts
     if (e.code === 'KeyM') {
-      if (isTyping(e.target)) return;
+      if (isTyping(e.target) || e.defaultPrevented) return; // typed, or taken by the page (initials)
       if (!e.repeat) {
         startAudio();
         setMuted(!muted);
@@ -401,7 +397,7 @@
     drawRunner();
 
     panel(canvas.width - 172, 8, 164, 28);
-    text(`HI ${pad(highs[state.mode])}  ${pad(state.score)}`, canvas.width - 16, 28, 16, 'right', 'bold');
+    text(`HI ${pad(game.best[state.mode])}  ${pad(state.score)}`, canvas.width - 16, 28, 16, 'right', 'bold');
   }
 
   let last = performance.now();
@@ -414,7 +410,7 @@
       if (state.over) {
         end(now);
         phase = 'over';
-        if (game.onOver) game.onOver({ mode: state.mode, score: state.score, best: highs[state.mode] });
+        if (game.onOver) game.onOver(state);
       }
     }
     last = now;

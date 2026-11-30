@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const G = require('../src/game.js');
+const P = require('../src/page.js');
 
 const root = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
@@ -21,16 +22,26 @@ function element(doc, tag, props = {}) {
     classList: { toggle: (c, force) => (force ? classes.add(c) : classes.delete(c)) },
     addEventListener(type, fn, opts) { on[type] = { fn, opts }; },
     setAttribute(k, v) { this.attrs[k] = String(v); },
-    focus() { doc.activeElement = this; },
+    focus() { doc.activeElement = this; if (on.focus) on.focus.fn({ target: this }); },
     closest(sel) { return sel.split(/,\s*/).includes(tag) ? this : null; },
-    click() { if (on.click) on.click.fn({ target: this }); },
+    // detail: 0 for a keyboard's click (Enter, or Space's release), 1 for a mouse's or a tap's
+    click(detail = 0) { if (on.click) on.click.fn({ target: this, detail }); },
   }, props);
 }
 
-// store: the page's localStorage as a plain object, or 'blocked' for storage that throws.
+// Both tables full of scores no test run reaches, so a run ends on the game-over card.
+const TOP = 100000;
+const fullTables = () => {
+  const rows = Array.from({ length: 10 }, (_, i) => ({ initials: 'TOP', score: TOP + 9 - i, date: '2026-11-01' }));
+  return { 'vector-runner.top.normal': JSON.stringify(rows), 'vector-runner.top.rush': JSON.stringify(rows) };
+};
+
+// store: the page's localStorage as a plain object (full tables if not given), or 'blocked' for
+// storage that throws.
 // extra: more globals for the page, such as an AudioContext. reduce: the device asks for reduced motion.
-function page({ store = {}, extra = {}, reduce = false } = {}) {
-  const doc = { activeElement: null, documentElement: { dataset: {} } };
+function page({ store = fullTables(), extra = {}, reduce = false } = {}) {
+  const docKeys = []; // the document's keydown listeners, run after the target's and before the window's
+  const doc = { activeElement: null, documentElement: { dataset: {} }, addEventListener(type, fn) { assert.strictEqual(type, 'keydown'); docKeys.push(fn); } };
   const el = (tag, props) => element(doc, tag, props);
   doc.body = el('body');
   const listeners = {}; // window's: type -> [fn]
@@ -45,24 +56,40 @@ function page({ store = {}, extra = {}, reduce = false } = {}) {
     screen: el('div', { getBoundingClientRect: () => ({ left: 0, top: 0, width: WIDTH, height: 120 }) }),
     mute: el('button'), motion: el('button'), retry: el('button'), over: el('div', { hidden: true }),
     'p-reel': el('p'), 'over-score': el('b'), 'over-mode': el('span'), 'over-best': el('b'),
+    keep: el('button'), cast: el('div', { dataset: { mode: 'normal' } }), 'cast-note': el('p', { hidden: true }),
+    'top-normal': el('tbody'), 'top-rush': el('tbody'), 'stats-normal': el('p'), 'stats-rush': el('p'),
+    'i-score': el('b'), 'i-place': el('span'),
   };
+  for (const i of [0, 1, 2]) ids['i-' + i] = el('input', { dataset: { slot: String(i) }, value: 'A' });
   const headings = {};
-  const screens = ['title', 'howto', 'scores', 'play'].map((name) => {
+  const screens = ['title', 'howto', 'scores', 'initials', 'play'].map((name) => {
     headings[name] = name === 'play' ? ids.screen : el('h1');
     return el('section', { dataset: { screen: name }, hidden: name !== 'title', querySelector: () => headings[name] });
   });
   const buttons = (attr, values) => values.map((v) => el('button', { dataset: { [attr]: v } }));
+  const steps = [0, 1, 2].flatMap((i) => ['1', '-1'].map((d) => el('button', { dataset: { step: d, slot: String(i) } })));
   const all = {
     '[data-screen]': screens,
     '[data-start]': buttons('start', ['normal', 'rush']),
     '[data-go]': buttons('go', ['howto', 'scores']),
-    '[data-back]': buttons('back', ['howto', 'scores', 'bar', 'over']),
+    '[data-back]': buttons('back', ['howto', 'scores', 'bar', 'over', 'initials']),
+    '[data-step]': steps,
+    '[data-cast]': buttons('cast', ['normal', 'rush']),
   };
+  // What sits on the initials screen: a key there bubbles through it, then the document, then the window.
+  const initials = screens.find((s) => s.dataset.screen === 'initials');
+  for (const e of [headings.initials, ids['i-0'], ids['i-1'], ids['i-2'], ids.keep, ...steps, all['[data-back]'][4]]) e.parent = initials;
   doc.getElementById = (id) => ids[id];
   doc.querySelectorAll = (sel) => all[sel];
   const os = { matches: reduce, on: null, addEventListener(t, fn) { this.on = fn; } };
   let nextFrame = null;
   let now = 0;
+  let timers = []; // [due, fn, id]
+  let timerId = 0;
+  const advance = (ms) => {
+    now += ms;
+    for (const t of timers.filter((x) => x[0] <= now)) { timers = timers.filter((x) => x !== t); t[1](); }
+  };
   let armed = null; // the button a Space keydown armed, clicked on its keyup
   const keyEvent = (code, opts) => ({ code, key: code === 'Escape' ? 'Escape' : code, repeat: false, target: doc.activeElement || doc.body,
     ctrlKey: false, metaKey: false, altKey: false, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...opts });
@@ -77,6 +104,8 @@ function page({ store = {}, extra = {}, reduce = false } = {}) {
       ? { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } }
       : { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
     performance: { now: () => now },
+    setTimeout: (fn, ms) => { timers.push([now + ms, fn, ++timerId]); return timerId; },
+    clearTimeout: (id) => { timers = timers.filter((t) => t[2] !== id); },
     requestAnimationFrame: (fn) => { nextFrame = fn; },
     matchMedia: (q) => { assert.strictEqual(q, '(prefers-reduced-motion: reduce)'); return os; },
     scrollTo() {},
@@ -93,12 +122,14 @@ function page({ store = {}, extra = {}, reduce = false } = {}) {
     get shown() { return screens.filter((s) => !s.hidden).map((s) => s.dataset.screen); },
     screen: (name) => screens.find((s) => s.dataset.screen === name),
     heading: (name) => headings[name],
-    frame(ms = 16) { calls.length = 0; now += ms; nextFrame(now); },
-    wait(ms) { now += ms; },
+    frame(ms = 16) { calls.length = 0; advance(ms); nextFrame(now); },
+    wait(ms) { advance(ms); },
     // A key going down on the focused element. As in a browser, Space on a button the page left alone
     // arms the button, and the release (up) clicks it if the page leaves that alone too.
     down(code, opts = {}) {
       const e = keyEvent(code, opts);
+      for (let t = e.target; t; t = t.parent) if (t.on && t.on.keydown) t.on.keydown.fn(e); // the target, then its screen
+      for (const fn of docKeys) fn(e);
       for (const fn of listeners.keydown) fn(e);
       if (code === 'Space' && !e.defaultPrevented && e.target.tag === 'button') armed = e.target;
       return e;
@@ -121,7 +152,11 @@ function page({ store = {}, extra = {}, reduce = false } = {}) {
     },
     start(mode) { all['[data-start]'].find((b) => b.dataset.start === mode).click(); },
     // Runs frames with no moves until the run ends.
-    die() { for (let i = 0; i < 5000 && ids.over.hidden; i++) this.frame(); assert.strictEqual(ids.over.hidden, false, 'the run ended'); },
+    die() { for (let i = 0; i < 5000 && !this.state.over; i++) this.frame(); assert.ok(this.state.over, 'the run ended'); },
+    // A letter or other key on the initials screen, as a browser names it (key) on the focused element.
+    type(key) { return this.down(key.length === 1 ? 'Key' + key.toUpperCase() : key, { key }); },
+    get letters() { return [0, 1, 2].map((i) => ids['i-' + i].value).join(''); },
+    table: (mode) => JSON.parse(store['vector-runner.top.' + mode]),
   };
 }
 
@@ -190,14 +225,15 @@ test('in a run, Space or Up jumps and Down swaps; a tap on the left half jumps, 
   ]);
 });
 
-test('game over shows the card with the score and the mode\'s best, focused on Retry', () => {
-  const p = page({ store: { 'vector-runner.high.rush': '5000' } });
+test('a run that doesn\'t make the table gets the card with the score and the table\'s top as best, focused on Retry', () => {
+  const p = page();
   p.start('rush');
   p.die();
+  assert.strictEqual(p.ids.over.hidden, false);
   assert.strictEqual(p.focus, p.ids.retry);
   assert.strictEqual(p.ids['over-score'].textContent, String(p.state.score));
   assert.strictEqual(p.ids['over-mode'].textContent, 'Ink Rush');
-  assert.strictEqual(p.ids['over-best'].textContent, '5,000', 'the best from today\'s key');
+  assert.strictEqual(p.ids['over-best'].textContent, '100,009', 'the top of the Ink Rush table');
   assert.deepStrictEqual(p.shown, ['play'], 'over the stopped run');
 });
 
@@ -237,7 +273,7 @@ test('a late jump can\'t skip the card: the guard is timed from the press, not t
       p.up('Space');
     },
     'a tap on Retry begun inside the guard, lifted after it': (p) => {
-      p.wait(300); p.ids.retry.on.pointerdown.fn({}); p.wait(200); p.ids.retry.click();
+      p.wait(300); p.ids.retry.on.pointerdown.fn({}); p.wait(200); p.ids.retry.click(1);
     },
   };
   for (const [name, press] of Object.entries(late)) {
@@ -251,6 +287,18 @@ test('a late jump can\'t skip the card: the guard is timed from the press, not t
     p.key('Space');
     assert.strictEqual(p.games.length, before + 1, `${name}: then a fresh press retries`);
   }
+});
+
+test('a press on Retry begun inside the guard that slides off leaves nothing behind: Enter after the guard retries', () => {
+  const p = page();
+  p.start('normal');
+  p.die();
+  const before = p.games.length;
+  p.wait(300);
+  p.ids.retry.on.pointerdown.fn({}); // and no click: the pointer left the button before its release
+  p.wait(200);
+  p.ids.retry.click(); // Enter on the focused Retry: a keyboard click
+  assert.strictEqual(p.games.length, before + 1, 'the first Enter retries');
 });
 
 test('Space on the card\'s Back still presses Back', () => {
@@ -376,20 +424,38 @@ test('M mutes on every screen and in a run, in step with the Sound button, but t
   assert.strictEqual(page({ store: p.store }).ids.mute.textContent, 'Sound on', 'kept');
 });
 
-test('with storage blocked, every screen works and both reels play', () => {
+test('with storage blocked, every screen works, both reels play, and scores last for the visit', () => {
   for (const mode of ['normal', 'rush']) {
     const p = page({ store: 'blocked' });
     p.ids.motion.click();
     p.key('KeyM');
     p.all['[data-go]'][0].click();
     p.key('Escape');
+    p.all['[data-go]'][1].click();
+    assert.deepStrictEqual(p.shown, ['scores']);
+    assert.strictEqual(p.ids['cast-note'].hidden, false, 'a line says this browser isn\'t keeping scores');
+    assert.match(p.ids['top-' + mode].innerHTML, /No one has made this reel yet/);
+    p.key('Escape');
     p.start(mode);
     assert.strictEqual(p.state.mode, mode);
     p.frame();
     p.die();
+    const score = p.state.score;
     p.wait(500);
-    p.key('ArrowUp');
-    assert.strictEqual(p.ids.over.hidden, true, `${mode} runs again`);
+    assert.deepStrictEqual(p.shown, ['initials'], 'an empty table: the run makes it');
+    p.type('z');
+    p.type('Enter');
+    assert.deepStrictEqual(p.shown, ['scores']);
+    assert.match(p.ids['top-' + mode].innerHTML, new RegExp(`<tr class="new"><th scope="row">1st</th><td class="who"><span>ZAA</span></td><td class="score">${score}<`));
+    assert.match(p.ids['stats-' + mode].innerHTML, /<b>1<\/b> run played/);
+    p.key('Escape');
+    p.start(mode);
+    p.die();
+    p.wait(500);
+    assert.strictEqual(p.letters, 'ZAA', 'the last initials, kept for the visit');
+    p.key('Escape');
+    p.start(mode);
+    assert.strictEqual(p.state.mode, mode, `${mode} runs again`);
   }
 });
 
@@ -459,4 +525,192 @@ test('the viewport lets menus pinch-zoom; only the lit screen takes every touch'
   const touchNone = [...html.matchAll(/([^{}]*)\{[^}]*touch-action:\s*none/g)].map((m) => m[1].trim());
   assert.deepStrictEqual(touchNone, ['.screen'], 'touch-action: none on the play surface only');
   assert.match(html, /<div class="screen" id="screen"/);
+});
+
+// ---- The Cast, the initials and the flow between them.
+
+test('a run that makes its table holds 0.4 s on the stopped run, then opens the initials; Enter keeps it and opens The Cast', () => {
+  const p = page({ store: { 'vector-runner.high': '3', 'vector-runner.muted': 'false', 'vector-runner.initials': 'KAI' } });
+  p.start('normal');
+  p.die();
+  const s = p.state;
+  assert.ok(s.score > 3, `scored ${s.score}`);
+  assert.strictEqual(p.ids.over.hidden, true, 'no game-over card');
+  assert.deepStrictEqual(p.shown, ['play'], 'the stopped run holds');
+  const made = p.games.length;
+  p.wait(100);
+  p.key('Space');
+  p.touch(10);
+  p.wait(250);
+  assert.deepStrictEqual(p.shown, ['play'], 'still holding at 0.35 s');
+  p.wait(60);
+  assert.deepStrictEqual(p.shown, ['initials'], 'then the initials, after the guard');
+  assert.strictEqual(p.games.length, made, 'a late press inside the hold started nothing');
+  assert.strictEqual(p.focus, p.heading('initials'));
+  assert.strictEqual(p.screen('initials').classes.has('iris'), false, 'out of Play: a cut');
+  assert.strictEqual(p.letters, 'KAI', 'the last initials used here');
+  assert.strictEqual(p.ids['i-score'].textContent, String(s.score));
+  assert.strictEqual(p.ids['i-place'].textContent, '1st place on Normal');
+  p.key('Space');
+  p.touch(10);
+  assert.deepStrictEqual(p.shown, ['initials'], 'no retry from the initials screen');
+  // Enter it: type, step, move.
+  p.type('j');
+  assert.deepStrictEqual([p.letters, p.focus], ['JAI', p.ids['i-1']], 'a letter fills and moves right');
+  p.type('m');
+  assert.strictEqual(p.letters, 'JMI', 'M types M here');
+  assert.strictEqual(p.ids.mute.attrs['aria-pressed'], 'false', 'and does not mute');
+  p.type('ArrowUp');
+  assert.strictEqual(p.letters, 'JMJ');
+  p.type('Backspace');
+  p.type('ArrowDown');
+  assert.strictEqual(p.letters, 'JLJ');
+  p.type('Enter');
+  assert.deepStrictEqual(p.shown, ['scores']);
+  assert.strictEqual(p.focus, p.heading('scores'));
+  assert.strictEqual(p.screen('scores').classes.has('iris'), true);
+  assert.strictEqual(p.ids.cast.dataset.mode, 'normal', 'on the mode just played');
+  // The table, the stats and the old key.
+  assert.deepStrictEqual(p.table('normal'), [{ initials: 'JLJ', score: s.score, date: P.today() }, { initials: '---', score: 3, date: null }]);
+  assert.match(p.ids['top-normal'].innerHTML, new RegExp(`^<tr class="new"><th scope="row">1st</th><td class="who"><span>JLJ</span></td><td class="score">${P.number(s.score)}</td>`));
+  assert.match(p.ids['top-normal'].innerHTML, /<span class="sr">no date<\/span>/, 'the carried-over row');
+  assert.deepStrictEqual(JSON.parse(p.store['vector-runner.stats.normal']), { runs: 1, bestCombo: s.bestCombo, gates: s.gatesPassed });
+  assert.match(p.ids['stats-normal'].innerHTML, /<b>1<\/b> run played/);
+  assert.strictEqual(p.store['vector-runner.high'], String(s.score), 'the old key raised to the top');
+  assert.strictEqual(p.store['vector-runner.initials'], 'JLJ');
+  assert.strictEqual(p.store['vector-runner.muted'], 'false', 'kept as it was');
+  assert.strictEqual(p.ids['cast-note'].hidden, true, 'this browser keeps scores');
+  // Leaving and coming back: the row is no longer new.
+  p.key('Escape');
+  p.all['[data-go]'][1].click();
+  assert.doesNotMatch(p.ids['top-normal'].innerHTML, /class="new"/);
+});
+
+test('the up and down buttons step their own letter, with wrap', () => {
+  const p = page({ store: {} });
+  p.start('rush');
+  p.die();
+  p.wait(500);
+  const [up0, down0, up1, , , down2] = p.all['[data-step]'];
+  up0.click(1);
+  up1.click(1);
+  up1.click(1);
+  down2.click(1);
+  assert.strictEqual(p.letters, 'BCZ');
+  down0.click(1);
+  down0.click(1);
+  assert.strictEqual(p.letters, 'ZCZ');
+  p.ids.keep.click(1);
+  assert.strictEqual(p.table('rush')[0].initials, 'ZCZ');
+  assert.strictEqual(p.ids.cast.dataset.mode, 'rush');
+  assert.match(p.ids['top-rush'].innerHTML, /class="new"/);
+  assert.doesNotMatch(p.ids['top-normal'].innerHTML, /class="new"/);
+});
+
+test('Esc or Back on the initials screen keeps the score under the letters shown and goes to the title', () => {
+  for (const leave of [(p) => p.key('Escape'), (p) => p.all['[data-back]'][4].click()]) {
+    const p = page({ store: {} });
+    p.start('normal');
+    p.die();
+    p.wait(500);
+    p.type('x');
+    p.type('y');
+    leave(p);
+    assert.deepStrictEqual(p.shown, ['title']);
+    assert.strictEqual(p.focus, p.heading('title'));
+    assert.strictEqual(p.table('normal')[0].initials, 'XYA');
+    assert.strictEqual(p.table('normal')[0].score, p.state.score);
+    assert.strictEqual(p.store['vector-runner.initials'], 'XYA');
+  }
+});
+
+test('a click on the initials screen that leaves focus on the page: letters, M and Enter still go to the initials', () => {
+  const p = page({ store: { 'vector-runner.muted': 'false' } });
+  p.start('normal');
+  p.die();
+  p.wait(500);
+  assert.deepStrictEqual(p.shown, ['initials']);
+  p.doc.activeElement = p.doc.body; // a click on the score, the place line or the marquee's border
+  p.type('q');
+  assert.deepStrictEqual([p.letters, p.focus], ['QAA', p.ids['i-1']], 'the letter fills, and focus goes to the next');
+  p.doc.activeElement = p.doc.body;
+  p.type('m');
+  assert.strictEqual(p.letters, 'QMA', 'M types M');
+  assert.strictEqual(p.ids.mute.attrs['aria-pressed'], 'false', 'and does not mute');
+  assert.strictEqual(p.store['vector-runner.muted'], 'false');
+  p.doc.activeElement = p.doc.body;
+  p.type('Enter');
+  assert.deepStrictEqual(p.shown, ['scores'], 'Enter keeps');
+  assert.strictEqual(p.table('normal')[0].initials, 'QMA');
+  p.doc.activeElement = p.doc.body;
+  p.type('m');
+  assert.strictEqual(p.ids.mute.attrs['aria-pressed'], 'true', 'off the initials screen, M mutes again');
+});
+
+test('Esc in the hold before the initials keeps the score under the last initials and goes to the title', () => {
+  const p = page({ store: { 'vector-runner.initials': 'INK' } });
+  p.start('normal');
+  p.die();
+  p.wait(100);
+  p.key('Escape');
+  assert.deepStrictEqual(p.shown, ['title']);
+  p.wait(1000);
+  assert.deepStrictEqual(p.shown, ['title'], 'the initials never open after');
+  assert.strictEqual(p.table('normal')[0].initials, 'INK');
+  assert.strictEqual(JSON.parse(p.store['vector-runner.stats.normal']).runs, 1);
+});
+
+test('a run left mid-way with Esc is counted, and put in the table under the last initials', () => {
+  const p = page({ store: { 'vector-runner.initials': 'BOB' } });
+  p.start('rush');
+  for (let i = 0; i < 120; i++) p.frame();
+  const s = p.state;
+  p.key('Escape');
+  assert.deepStrictEqual(p.shown, ['title'], 'straight to the title');
+  assert.deepStrictEqual(p.table('rush'), [{ initials: 'BOB', score: s.score, date: P.today() }]);
+  assert.deepStrictEqual(JSON.parse(p.store['vector-runner.stats.rush']), { runs: 1, bestCombo: s.bestCombo, gates: s.gatesPassed });
+  assert.strictEqual(p.store['vector-runner.high.rush'], String(s.score));
+  p.start('rush');
+  assert.ok(p.state !== s);
+  p.die();
+  p.frame();
+  assert.strictEqual(JSON.parse(p.store['vector-runner.stats.rush']).runs, 2, 'and a hit counts once');
+});
+
+test('a run that misses the table is still counted, and leaves the table and old key alone', () => {
+  const store = { ...fullTables(), 'vector-runner.high': '100009' };
+  const before = store['vector-runner.top.normal'];
+  const p = page({ store });
+  p.start('normal');
+  p.die();
+  assert.strictEqual(p.ids.over.hidden, false);
+  assert.strictEqual(p.store['vector-runner.top.normal'], before);
+  assert.strictEqual(p.store['vector-runner.high'], '100009');
+  assert.strictEqual(JSON.parse(p.store['vector-runner.stats.normal']).runs, 1);
+});
+
+test('The Cast opens on the mode just played, else the last mode played; its switch shows one table and says which', () => {
+  const p = page({ store: { ...fullTables(), 'vector-runner.mode': 'rush' } });
+  p.all['[data-go]'][1].click();
+  assert.strictEqual(p.ids.cast.dataset.mode, 'rush', 'the last mode played, from the device');
+  const [normal, rush] = p.all['[data-cast]'];
+  assert.deepStrictEqual([normal.attrs['aria-pressed'], rush.attrs['aria-pressed']], ['false', 'true']);
+  normal.click(1);
+  assert.strictEqual(p.ids.cast.dataset.mode, 'normal');
+  assert.deepStrictEqual([normal.attrs['aria-pressed'], rush.attrs['aria-pressed']], ['true', 'false']);
+  assert.match(p.ids['top-normal'].innerHTML, /<th scope="row">10th<\/th>/);
+  assert.strictEqual(p.ids['cast-note'].hidden, true);
+  p.key('Escape');
+  p.start('normal');
+  p.key('Escape');
+  p.all['[data-go]'][1].click();
+  assert.strictEqual(p.ids.cast.dataset.mode, 'normal', 'the mode just played');
+});
+
+test('the HUD\'s best is the table\'s top', () => {
+  const p = page({ store: { 'vector-runner.high.rush': '640' } });
+  assert.deepStrictEqual({ ...p.win.TwoToneGame.best }, { normal: 0, rush: 640 }, 'carried over from the old key');
+  p.start('rush');
+  p.key('Escape');
+  assert.strictEqual(p.win.TwoToneGame.best.rush, Math.max(640, p.state.score));
 });
